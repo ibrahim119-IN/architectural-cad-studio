@@ -12,6 +12,7 @@ param(
     [string]$ManifestPath,
 
     [Parameter(Mandatory = $true)]
+    [Alias("OutputPdfPath")]
     [string]$OutPdfPath,
 
     [string]$Media = "ISO_full_bleed_A3_(420.00_x_297.00_MM)",
@@ -51,8 +52,12 @@ if ($null -ne $manifest.PSObject.Properties['spec_path'] -and -not [string]::IsN
     if ($null -ne $specObj.project -and $null -ne $specObj.project.PSObject.Properties['name']) { $checkTexts.Add([string]$specObj.project.name) }
     foreach ($fl in @($specObj.floors)) {
         if ($null -eq $fl) { continue }
-        foreach ($rm in @($fl.rooms)) { if ($null -ne $rm -and $null -ne $rm.PSObject.Properties['name']) { $checkTexts.Add([string]$rm.name) } }
-        foreach ($ann in @($fl.annotations)) { if ($null -ne $ann -and $null -ne $ann.PSObject.Properties['text']) { $checkTexts.Add([string]$ann.text) } }
+        if ($null -ne $fl.PSObject.Properties['rooms'] -and $null -ne $fl.rooms) {
+            foreach ($rm in @($fl.rooms)) { if ($null -ne $rm -and $null -ne $rm.PSObject.Properties['name']) { $checkTexts.Add([string]$rm.name) } }
+        }
+        if ($null -ne $fl.PSObject.Properties['annotations'] -and $null -ne $fl.annotations) {
+            foreach ($ann in @($fl.annotations)) { if ($null -ne $ann -and $null -ne $ann.PSObject.Properties['text']) { $checkTexts.Add([string]$ann.text) } }
+        }
     }
     foreach ($t in $checkTexts) {
         if ($t -match $forbidden) {
@@ -115,6 +120,8 @@ try {
             $openedDocs[$dwgPath] = Open-OrCreateDraftDoc -DocName $dName -OutDir $dDir
         }
         $doc = $openedDocs[$dwgPath].Doc
+        Invoke-Retry { $doc.Activate() } | Out-Null
+        Start-Sleep -Milliseconds 250
         $safeNo = ([string]$sh.SheetNo) -replace '[^A-Za-z0-9_-]', '_'
         $pOut = Join-Path $tmpDir ("{0}.pdf" -f $safeNo)
         [double[]]$ll = @([double]$sh.LL[0], [double]$sh.LL[1])

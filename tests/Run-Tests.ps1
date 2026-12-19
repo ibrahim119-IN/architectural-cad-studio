@@ -163,6 +163,12 @@ try {
     } else {
         Fail ("Get-SpecBuiltAreaMetrics returned invalid coverage (GF={0}%, Open={1} m2)" -f $bm.GfCoveragePct, $bm.OpenSiteArea)
     }
+    $donutSum = [Math]::Round($bm.WarehouseArea + $bm.UpperTotalArea + $bm.GfRetailArea + $bm.GfCoreArea, 1)
+    if ([Math]::Abs($donutSum - [Math]::Round($bm.TotalBua, 1)) -le 0.2 -and $bm.GfRetailArea -gt 0.0) {
+        Pass ("Get-SpecBuiltAreaMetrics 4-slice BUA program reconciles to TotalBua ({0} m2)" -f $donutSum)
+    } else {
+        Fail ("Get-SpecBuiltAreaMetrics 4-slice BUA mismatch (sum=$donutSum vs total=$($bm.TotalBua))")
+    }
     $secSpans = @(Get-SpecSectionSpans -Floor $madinahSpec.floors[0] -CutCoord 13.375 -CutAxis "X")
     if ($secSpans.Count -eq 2) {
         Pass "Get-SpecSectionSpans splits front block and rear warehouse across open courtyard (2 spans)"

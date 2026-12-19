@@ -926,9 +926,13 @@ function Get-SpecFloorBuiltRects {
         foreach ($rr in @($rm.rects)) { if ($null -ne $rr) { $null = $rects.Add($rr) } }
     }
     foreach ($w in @($Floor.walls)) { if ($null -ne $w) { $null = $rects.Add($w) } }
-    foreach ($sh in @($Floor.shafts)) { if ($null -ne $sh) { $null = $rects.Add($sh) } }
-    foreach ($st in @($Floor.stairs)) {
-        if ($null -ne $st -and $null -ne $st.enclosure_clear) { $null = $rects.Add($st.enclosure_clear) }
+    if ($null -ne $Floor.PSObject.Properties['shafts'] -and $null -ne $Floor.shafts) {
+        foreach ($sh in @($Floor.shafts)) { if ($null -ne $sh) { $null = $rects.Add($sh) } }
+    }
+    if ($null -ne $Floor.PSObject.Properties['stairs'] -and $null -ne $Floor.stairs) {
+        foreach ($st in @($Floor.stairs)) {
+            if ($null -ne $st -and $null -ne $st.PSObject.Properties['enclosure_clear'] -and $null -ne $st.enclosure_clear) { $null = $rects.Add($st.enclosure_clear) }
+        }
     }
     if ($null -ne $Floor.PSObject.Properties['elevator'] -and $null -ne $Floor.elevator -and $null -ne $Floor.elevator.cab) {
         $null = $rects.Add($Floor.elevator.cab)
@@ -978,7 +982,9 @@ function Get-SpecBuiltAreaMetrics {
                 }
             } else {
                 foreach ($rm in @($fl.rooms)) {
-                    if ([string]$rm.name -match "WAREHOUSE|WH" -or [string]$rm.id -match "WAREHOUSE|WH") {
+                    $rmNm = if ($null -ne $rm.PSObject.Properties['name']) { [string]$rm.name } else { "" }
+                    $rmId = if ($null -ne $rm.PSObject.Properties['id'])   { [string]$rm.id }   else { "" }
+                    if ($rmNm -match "WAREHOUSE|WH" -or $rmId -match "WAREHOUSE|WH") {
                         foreach ($rr in @($rm.rects)) { $null = $whRects.Add($rr) }
                     }
                 }
@@ -996,6 +1002,22 @@ function Get-SpecBuiltAreaMetrics {
         })
     }
     $gfFront = [Math]::Max(0.0, [Math]::Round(($gfBuilt - $whBuilt), 2))
+    # Estimate GF vertical core & circulation area (lobby, stair, elevator, rear passage) for 4-slice BUA Donut!
+    $coreRects = New-Object System.Collections.ArrayList
+    foreach ($rm in @($floors[0].rooms)) {
+        $rmNm = if ($null -ne $rm.PSObject.Properties['name']) { [string]$rm.name } else { "" }
+        $rmId = if ($null -ne $rm.PSObject.Properties['id'])   { [string]$rm.id }   else { "" }
+        $rn = ($rmNm + " " + $rmId)
+        if ($rn -match "LOBBY|STAIR|ELEV|LIFT|PASSAGE|CORE|CORRIDOR|PUMP|ELECTRICAL") {
+            foreach ($rr in @($rm.rects)) { if ($null -ne $rr) { $null = $coreRects.Add($rr) } }
+        }
+    }
+    if ($null -ne $floors[0].PSObject.Properties['stairs'] -and $null -ne $floors[0].stairs) {
+        foreach ($st in @($floors[0].stairs)) { if ($null -ne $st -and $null -ne $st.PSObject.Properties['enclosure_clear'] -and $null -ne $st.enclosure_clear) { $null = $coreRects.Add($st.enclosure_clear) } }
+    }
+    if ($null -ne $floors[0].PSObject.Properties['elevator'] -and $null -ne $floors[0].elevator -and $null -ne $floors[0].elevator.cab) { $null = $coreRects.Add($floors[0].elevator.cab) }
+    $gfCoreArea = [Math]::Min($gfFront, (Get-RectUnionArea -Rects ($coreRects.ToArray())))
+    $gfRetailArea = [Math]::Max(0.0, [Math]::Round(($gfFront - $gfCoreArea), 2))
     $openSite = [Math]::Max(0.0, [Math]::Round(($plotArea - $gfBuilt), 2))
     $ffFirst = @($floorMetrics | Where-Object { -not $_.IsGround } | Select-Object -First 1)
     $ffArea  = if ($ffFirst.Count -gt 0) { [double]$ffFirst[0].BuiltArea } else { 0.0 }
@@ -1004,6 +1026,8 @@ function Get-SpecBuiltAreaMetrics {
         PlotArea       = [Math]::Round($plotArea, 2)
         GfBuiltArea    = [Math]::Round($gfBuilt, 2)
         GfFrontArea    = $gfFront
+        GfRetailArea   = $gfRetailArea
+        GfCoreArea     = [Math]::Round($gfCoreArea, 2)
         WarehouseArea  = [Math]::Round($whBuilt, 2)
         FfBuiltArea    = [Math]::Round($ffArea, 2)
         UpperTotalArea = [Math]::Round($upperBuilt, 2)

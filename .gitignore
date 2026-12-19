@@ -13,6 +13,7 @@
 *.log
 validation_report*.json
 plan_spec*.json
+!examples/plan_spec.example.json
 
 # Dependencies & OS noise
 node_modules/

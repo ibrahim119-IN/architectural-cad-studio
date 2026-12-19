@@ -1,0 +1,3082 @@
+{
+ "schema_version": "6.0",
+ "option_code": "A",
+ "project": {
+  "name": "Example mixed-use shop, office and warehouse (Madinah)",
+  "location": "Al-Madinah Al-Munawwarah - 30 m commercial street",
+  "plot_bounds": {
+   "x1": 0,
+   "y1": 0,
+   "x2": 24.0,
+   "y2": 36.0
+  },
+  "ground_floor_id": "GF",
+  "front_setback_y": 6.0,
+  "ff_max_overhang_y": 4.75,
+  "tolerances": {
+   "wall_join_m": 0.002,
+   "col_align_m": 0.06,
+   "min_wall_nib_m": 0.1,
+   "min_sliver_gap_m": 0.2,
+   "col_fixture_clearance_m": 0.02,
+   "default_door_approach_m": 0.85,
+   "ada_pull_approach_m": 1.5,
+   "ada_push_approach_m": 1.2,
+   "ada_pull_latch_m": 0.45,
+   "min_toilet_side_m": 0.4,
+   "ada_toilet_wall_side_min_m": 0.405,
+   "ada_toilet_wall_side_max_m": 0.455,
+   "ada_toilet_clear_width_m": 1.525,
+   "ada_toilet_clear_depth_m": 1.42,
+   "min_fixture_front_m": 0.6,
+   "max_egress_travel_m": 23.0,
+   "allowed_wall_thicknesses_m": [
+    0.15,
+    0.2,
+    0.25,
+    0.3
+   ]
+  }
+ },
+ "floors": [
+  {
+   "id": "GF",
+   "ffl_m": 0.15,
+   "floor_to_floor_h_m": 4.2,
+   "allowed_envelope_rects": [
+    {
+     "x1": 0,
+     "y1": 6.0,
+     "x2": 24.0,
+     "y2": 36.0,
+     "id": "BUILDABLE"
+    },
+    {
+     "x1": 0,
+     "y1": 26.5,
+     "x2": 24.0,
+     "y2": 36.0,
+     "id": "GF_WAREHOUSE"
+    }
+   ],
+   "walls": [
+    {
+     "x1": 0.0,
+     "y1": 7.75,
+     "x2": 0.25,
+     "y2": 16.7,
+     "id": "GF-WB01",
+     "_fire_rating": "2HR-BLIND"
+    },
+    {
+     "x1": 19.0,
+     "y1": 7.75,
+     "x2": 19.25,
+     "y2": 11.4,
+     "id": "GF-WE02"
+    },
+    {
+     "x1": 19.0,
+     "y1": 13.4,
+     "x2": 19.25,
+     "y2": 16.7,
+     "id": "GF-WE03"
+    },
+    {
+     "x1": 0.25,
+     "y1": 16.45,
+     "x2": 10.0,
+     "y2": 16.7,
+     "id": "GF-WR04",
+     "_fire_rating": "2HR"
+    },
+    {
+     "x1": 11.0,
+     "y1": 16.45,
+     "x2": 12.75,
+     "y2": 16.7,
+     "id": "GF-WR05",
+     "_fire_rating": "2HR"
+    },
+    {
+     "x1": 13.85,
+     "y1": 16.45,
+     "x2": 19.0,
+     "y2": 16.7,
+     "id": "GF-WR06",
+     "_fire_rating": "2HR"
+    },
+    {
+     "x1": 0.25,
+     "y1": 7.75,
+     "x2": 0.45,
+     "y2": 7.95,
+     "id": "GF-WF07"
+    },
+    {
+     "x1": 3.45,
+     "y1": 7.75,
+     "x2": 3.6,
+     "y2": 7.95,
+     "id": "GF-WF08"
+    },
+    {
+     "x1": 4.7,
+     "y1": 7.75,
+     "x2": 5.2,
+     "y2": 7.95,
+     "id": "GF-WF09"
+    },
+    {
+     "x1": 8.2,
+     "y1": 7.75,
+     "x2": 8.35,
+     "y2": 7.95,
+     "id": "GF-WF10"
+    },
+    {
+     "x1": 9.45,
+     "y1": 7.75,
+     "x2": 9.75,
+     "y2": 7.95,
+     "id": "GF-WF11"
+    },
+    {
+     "x1": 12.3,
+     "y1": 7.75,
+     "x2": 12.65,
+     "y2": 7.95,
+     "id": "GF-WF12"
+    },
+    {
+     "x1": 13.85,
+     "y1": 7.75,
+     "x2": 14.65,
+     "y2": 7.95,
+     "id": "GF-WF13"
+    },
+    {
+     "x1": 17.55,
+     "y1": 7.75,
+     "x2": 17.7,
+     "y2": 7.95,
+     "id": "GF-WF14"
+    },
+    {
+     "x1": 18.8,
+     "y1": 7.75,
+     "x2": 19.0,
+     "y2": 7.95,
+     "id": "GF-WF15"
+    },
+    {
+     "x1": 4.8,
+     "y1": 7.75,
+     "x2": 5.0,
+     "y2": 16.45,
+     "id": "GF-P116",
+     "_fire_rating": "2HR"
+    },
+    {
+     "x1": 9.55,
+     "y1": 7.75,
+     "x2": 9.75,
+     "y2": 16.45,
+     "id": "GF-P217",
+     "_fire_rating": "2HR"
+    },
+    {
+     "x1": 14.25,
+     "y1": 7.75,
+     "x2": 14.45,
+     "y2": 16.45,
+     "id": "GF-P318",
+     "_fire_rating": "2HR"
+    },
+    {
+     "x1": 9.55,
+     "y1": 8.05,
+     "x2": 12.5,
+     "y2": 8.25,
+     "id": "GF-CS19",
+     "_fire_rating": "2HR"
+    },
+    {
+     "x1": 9.75,
+     "y1": 10.4,
+     "x2": 12.3,
+     "y2": 10.6,
+     "id": "GF-CN20",
+     "_fire_rating": "2HR"
+    },
+    {
+     "x1": 12.3,
+     "y1": 7.75,
+     "x2": 12.5,
+     "y2": 8.825,
+     "id": "GF-CP21",
+     "_fire_rating": "2HR"
+    },
+    {
+     "x1": 12.3,
+     "y1": 9.825,
+     "x2": 12.5,
+     "y2": 15.34,
+     "id": "GF-CP22",
+     "_fire_rating": "2HR"
+    },
+    {
+     "x1": 12.3,
+     "y1": 16.3,
+     "x2": 12.5,
+     "y2": 16.45,
+     "id": "GF-CP23",
+     "_fire_rating": "2HR"
+    },
+    {
+     "x1": 10.925,
+     "y1": 11.82,
+     "x2": 11.125,
+     "y2": 14.9,
+     "id": "GF-SPN24",
+     "_fire_rating": "2HR"
+    },
+    {
+     "x1": 3.35,
+     "y1": 14.65,
+     "x2": 3.5,
+     "y2": 16.45,
+     "id": "GF-WC125"
+    },
+    {
+     "x1": 4.3,
+     "y1": 14.65,
+     "x2": 4.8,
+     "y2": 14.8,
+     "id": "GF-WC126"
+    },
+    {
+     "x1": 6.3,
+     "y1": 14.65,
+     "x2": 6.45,
+     "y2": 16.45,
+     "id": "GF-WC227"
+    },
+    {
+     "x1": 5.0,
+     "y1": 14.65,
+     "x2": 5.5,
+     "y2": 14.8,
+     "id": "GF-WC228"
+    },
+    {
+     "x1": 15.75,
+     "y1": 14.65,
+     "x2": 15.9,
+     "y2": 16.45,
+     "id": "GF-WC329"
+    },
+    {
+     "x1": 14.45,
+     "y1": 14.65,
+     "x2": 14.95,
+     "y2": 14.8,
+     "id": "GF-WC330"
+    },
+    {
+     "x1": 0.0,
+     "y1": 16.7,
+     "x2": 0.25,
+     "y2": 19.7,
+     "id": "GF-AW31",
+     "_fire_rating": "2HR-BLIND"
+    },
+    {
+     "x1": 3.25,
+     "y1": 16.7,
+     "x2": 3.5,
+     "y2": 19.45,
+     "id": "GF-AD32",
+     "_fire_rating": "2HR"
+    },
+    {
+     "x1": 6.4,
+     "y1": 16.7,
+     "x2": 6.65,
+     "y2": 19.45,
+     "id": "GF-AE33",
+     "_fire_rating": "2HR"
+    },
+    {
+     "x1": 0.25,
+     "y1": 19.45,
+     "x2": 0.9,
+     "y2": 19.7,
+     "id": "GF-AN34",
+     "_fire_rating": "2HR"
+    },
+    {
+     "x1": 2.1,
+     "y1": 19.45,
+     "x2": 4.4,
+     "y2": 19.7,
+     "id": "GF-AN35",
+     "_fire_rating": "2HR"
+    },
+    {
+     "x1": 5.4,
+     "y1": 19.45,
+     "x2": 6.65,
+     "y2": 19.7,
+     "id": "GF-AN36",
+     "_fire_rating": "2HR"
+    },
+    {
+     "x1": 0.0,
+     "y1": 19.7,
+     "x2": 0.25,
+     "y2": 26.5,
+     "id": "GF-BW37",
+     "_fire_rating": "BOUNDARY"
+    },
+    {
+     "x1": 23.8,
+     "y1": 6.0,
+     "x2": 24.0,
+     "y2": 26.5,
+     "id": "GF-BE38",
+     "_fire_rating": "BOUNDARY"
+    },
+    {
+     "x1": 0.0,
+     "y1": 26.5,
+     "x2": 0.8,
+     "y2": 26.8,
+     "id": "GF-HS39"
+    },
+    {
+     "x1": 2.8,
+     "y1": 26.5,
+     "x2": 4.0,
+     "y2": 26.8,
+     "id": "GF-HS40"
+    },
+    {
+     "x1": 5.1,
+     "y1": 26.5,
+     "x2": 17.6,
+     "y2": 26.8,
+     "id": "GF-HS41"
+    },
+    {
+     "x1": 18.7,
+     "y1": 26.5,
+     "x2": 19.525,
+     "y2": 26.8,
+     "id": "GF-HS42"
+    },
+    {
+     "x1": 23.525,
+     "y1": 26.5,
+     "x2": 24.0,
+     "y2": 26.8,
+     "id": "GF-HS43"
+    },
+    {
+     "x1": 0.0,
+     "y1": 26.8,
+     "x2": 0.25,
+     "y2": 36.0,
+     "id": "GF-HW44",
+     "_fire_rating": "2HR-BLIND"
+    },
+    {
+     "x1": 23.75,
+     "y1": 26.8,
+     "x2": 24.0,
+     "y2": 36.0,
+     "id": "GF-HE45",
+     "_fire_rating": "2HR-BLIND"
+    },
+    {
+     "x1": 0.25,
+     "y1": 35.75,
+     "x2": 23.75,
+     "y2": 36.0,
+     "id": "GF-HN46",
+     "_fire_rating": "2HR-BLIND"
+    },
+    {
+     "x1": 3.6,
+     "y1": 26.8,
+     "x2": 3.75,
+     "y2": 28.0,
+     "id": "GF-OF47"
+    },
+    {
+     "x1": 3.6,
+     "y1": 28.9,
+     "x2": 3.75,
+     "y2": 30.45,
+     "id": "GF-OF48"
+    },
+    {
+     "x1": 0.25,
+     "y1": 30.3,
+     "x2": 3.6,
+     "y2": 30.45,
+     "id": "GF-OF49"
+    },
+    {
+     "x1": 1.75,
+     "y1": 30.45,
+     "x2": 1.9,
+     "y2": 30.7,
+     "id": "GF-HWC50"
+    },
+    {
+     "x1": 1.75,
+     "y1": 31.5,
+     "x2": 1.9,
+     "y2": 32.3,
+     "id": "GF-HWC51"
+    },
+    {
+     "x1": 0.25,
+     "y1": 32.15,
+     "x2": 1.75,
+     "y2": 32.3,
+     "id": "GF-HWC52"
+    }
+   ],
+   "columns": [
+    {
+     "id": "GF-CA1",
+     "cx": 0.125,
+     "cy": 6.125,
+     "w": 0.25,
+     "d": 0.25
+    },
+    {
+     "id": "GF-CA2",
+     "cx": 0.125,
+     "cy": 10.5,
+     "w": 0.25,
+     "d": 0.6
+    },
+    {
+     "id": "GF-CA3",
+     "cx": 0.125,
+     "cy": 16.575,
+     "w": 0.25,
+     "d": 0.25
+    },
+    {
+     "id": "GF-CB1",
+     "cx": 4.9,
+     "cy": 6.125,
+     "w": 0.3,
+     "d": 0.25
+    },
+    {
+     "id": "GF-CB2",
+     "cx": 4.9,
+     "cy": 10.5,
+     "w": 0.2,
+     "d": 0.6
+    },
+    {
+     "id": "GF-CB3",
+     "cx": 4.9,
+     "cy": 16.575,
+     "w": 0.2,
+     "d": 0.25
+    },
+    {
+     "id": "GF-CC1",
+     "cx": 9.65,
+     "cy": 6.125,
+     "w": 0.3,
+     "d": 0.25
+    },
+    {
+     "id": "GF-CC2",
+     "cx": 9.65,
+     "cy": 10.5,
+     "w": 0.2,
+     "d": 0.6
+    },
+    {
+     "id": "GF-CC3",
+     "cx": 9.65,
+     "cy": 16.575,
+     "w": 0.2,
+     "d": 0.25
+    },
+    {
+     "id": "GF-CD1",
+     "cx": 14.35,
+     "cy": 6.125,
+     "w": 0.3,
+     "d": 0.25
+    },
+    {
+     "id": "GF-CD2",
+     "cx": 14.35,
+     "cy": 10.5,
+     "w": 0.2,
+     "d": 0.6
+    },
+    {
+     "id": "GF-CD3",
+     "cx": 14.35,
+     "cy": 16.575,
+     "w": 0.2,
+     "d": 0.25
+    },
+    {
+     "id": "GF-CE1",
+     "cx": 19.125,
+     "cy": 6.125,
+     "w": 0.25,
+     "d": 0.25
+    },
+    {
+     "id": "GF-CE2",
+     "cx": 19.125,
+     "cy": 10.5,
+     "w": 0.25,
+     "d": 0.6
+    },
+    {
+     "id": "GF-CE3",
+     "cx": 19.125,
+     "cy": 16.575,
+     "w": 0.25,
+     "d": 0.25
+    }
+   ],
+   "doors": [
+    {
+     "x1": 3.5,
+     "y1": 14.65,
+     "x2": 4.3,
+     "y2": 14.8,
+     "id": "GF-DWC1",
+     "tag": "D3",
+     "orientation": "H",
+     "type": "single",
+     "host_type": "wall",
+     "swing": "UP",
+     "hinge": "LEFT",
+     "connects": [
+      "GF-SHOP1",
+      "GF-WC1"
+     ]
+    },
+    {
+     "x1": 5.5,
+     "y1": 14.65,
+     "x2": 6.3,
+     "y2": 14.8,
+     "id": "GF-DWC2",
+     "tag": "D3",
+     "orientation": "H",
+     "type": "single",
+     "host_type": "wall",
+     "swing": "UP",
+     "hinge": "RIGHT",
+     "connects": [
+      "GF-SHOP2",
+      "GF-WC2"
+     ]
+    },
+    {
+     "x1": 14.95,
+     "y1": 14.65,
+     "x2": 15.75,
+     "y2": 14.8,
+     "id": "GF-DWC3",
+     "tag": "D3",
+     "orientation": "H",
+     "type": "single",
+     "host_type": "wall",
+     "swing": "UP",
+     "hinge": "RIGHT",
+     "connects": [
+      "GF-SHOP3",
+      "GF-WC3"
+     ]
+    },
+    {
+     "x1": 3.6,
+     "y1": 7.75,
+     "x2": 4.7,
+     "y2": 7.95,
+     "id": "GF-DS1",
+     "tag": "D1",
+     "orientation": "H",
+     "type": "single",
+     "host_type": "storefront",
+     "swing": "UP",
+     "hinge": "RIGHT",
+     "is_ada": true,
+     "connects": [
+      "EXTERIOR",
+      "GF-SHOP1"
+     ]
+    },
+    {
+     "x1": 8.35,
+     "y1": 7.75,
+     "x2": 9.45,
+     "y2": 7.95,
+     "id": "GF-DS2",
+     "tag": "D1",
+     "orientation": "H",
+     "type": "single",
+     "host_type": "storefront",
+     "swing": "UP",
+     "hinge": "RIGHT",
+     "is_ada": true,
+     "connects": [
+      "EXTERIOR",
+      "GF-SHOP2"
+     ]
+    },
+    {
+     "x1": 17.7,
+     "y1": 7.75,
+     "x2": 18.8,
+     "y2": 7.95,
+     "id": "GF-DS3",
+     "tag": "D1",
+     "orientation": "H",
+     "type": "single",
+     "host_type": "storefront",
+     "swing": "UP",
+     "hinge": "RIGHT",
+     "is_ada": true,
+     "connects": [
+      "EXTERIOR",
+      "GF-SHOP3"
+     ]
+    },
+    {
+     "x1": 12.65,
+     "y1": 7.75,
+     "x2": 13.85,
+     "y2": 7.95,
+     "id": "GF-DF",
+     "tag": "D1A",
+     "orientation": "H",
+     "type": "single",
+     "host_type": "wall",
+     "swing": "DOWN",
+     "hinge": "RIGHT",
+     "is_ada": true,
+     "connects": [
+      "EXTERIOR",
+      "GF-CORE-LOBBY"
+     ]
+    },
+    {
+     "x1": 12.75,
+     "y1": 16.45,
+     "x2": 13.85,
+     "y2": 16.7,
+     "id": "GF-DR",
+     "tag": "D2",
+     "orientation": "H",
+     "type": "single",
+     "host_type": "wall",
+     "swing": "UP",
+     "hinge": "LEFT",
+     "is_ada": true,
+     "connects": [
+      "GF-CORE-LOBBY",
+      "EXTERIOR"
+     ]
+    },
+    {
+     "x1": 10.0,
+     "y1": 16.45,
+     "x2": 11.0,
+     "y2": 16.7,
+     "id": "GF-FE3",
+     "tag": "FE3",
+     "orientation": "H",
+     "type": "single",
+     "host_type": "wall",
+     "swing": "UP",
+     "hinge": "LEFT",
+     "connects": [
+      "GF-STAIR",
+      "EXTERIOR"
+     ]
+    },
+    {
+     "x1": 12.3,
+     "y1": 15.34,
+     "x2": 12.5,
+     "y2": 16.3,
+     "id": "GF-FD3",
+     "tag": "FD3",
+     "orientation": "V",
+     "type": "single",
+     "host_type": "wall",
+     "swing": "LEFT",
+     "hinge": "TOP",
+     "connects": [
+      "GF-CORE-LOBBY",
+      "GF-STAIR"
+     ]
+    },
+    {
+     "x1": 0.9,
+     "y1": 19.45,
+     "x2": 2.1,
+     "y2": 19.7,
+     "id": "GF-FD1",
+     "tag": "FD1",
+     "orientation": "H",
+     "type": "single",
+     "host_type": "wall",
+     "swing": "UP",
+     "hinge": "LEFT",
+     "connects": [
+      "GF-PUMP",
+      "EXTERIOR"
+     ]
+    },
+    {
+     "x1": 4.4,
+     "y1": 19.45,
+     "x2": 5.4,
+     "y2": 19.7,
+     "id": "GF-FD2",
+     "tag": "FD2",
+     "orientation": "H",
+     "type": "single",
+     "host_type": "wall",
+     "swing": "UP",
+     "hinge": "RIGHT",
+     "connects": [
+      "GF-ELEC",
+      "EXTERIOR"
+     ]
+    },
+    {
+     "x1": 3.6,
+     "y1": 28.0,
+     "x2": 3.75,
+     "y2": 28.9,
+     "id": "GF-DO",
+     "tag": "D2",
+     "orientation": "V",
+     "type": "single",
+     "host_type": "wall",
+     "swing": "LEFT",
+     "hinge": "BOT",
+     "connects": [
+      "GF-WAREHOUSE",
+      "GF-WH-OFFICE"
+     ]
+    },
+    {
+     "x1": 1.75,
+     "y1": 30.7,
+     "x2": 1.9,
+     "y2": 31.5,
+     "id": "GF-DWC4",
+     "tag": "D3",
+     "orientation": "V",
+     "type": "single",
+     "host_type": "wall",
+     "swing": "RIGHT",
+     "hinge": "BOT",
+     "connects": [
+      "GF-WAREHOUSE",
+      "GF-WH-WC"
+     ]
+    },
+    {
+     "x1": 4.0,
+     "y1": 26.5,
+     "x2": 5.1,
+     "y2": 26.8,
+     "id": "GF-FE1",
+     "tag": "FE1",
+     "orientation": "H",
+     "type": "single",
+     "host_type": "wall",
+     "swing": "DOWN",
+     "hinge": "LEFT",
+     "connects": [
+      "GF-WAREHOUSE",
+      "EXTERIOR"
+     ]
+    },
+    {
+     "x1": 17.6,
+     "y1": 26.5,
+     "x2": 18.7,
+     "y2": 26.8,
+     "id": "GF-FE2",
+     "tag": "FE2",
+     "orientation": "H",
+     "type": "single",
+     "host_type": "wall",
+     "swing": "DOWN",
+     "hinge": "RIGHT",
+     "connects": [
+      "GF-WAREHOUSE",
+      "EXTERIOR"
+     ]
+    },
+    {
+     "x1": 19.25,
+     "y1": 16.7,
+     "x2": 23.8,
+     "y2": 16.9,
+     "id": "GF-GATE",
+     "tag": "G1",
+     "orientation": "H",
+     "type": "sliding",
+     "host_type": "gate",
+     "clear_w": 4.55
+    }
+   ],
+   "windows": [
+    {
+     "x1": 0.45,
+     "y1": 7.75,
+     "x2": 3.45,
+     "y2": 7.95,
+     "id": "GF-SF1",
+     "tag": "SF1",
+     "orientation": "H",
+     "host_type": "storefront",
+     "_kind": "storefront",
+     "sill": 0.1,
+     "head": 3.2
+    },
+    {
+     "x1": 5.2,
+     "y1": 7.75,
+     "x2": 8.2,
+     "y2": 7.95,
+     "id": "GF-SF2",
+     "tag": "SF1",
+     "orientation": "H",
+     "host_type": "storefront",
+     "_kind": "storefront",
+     "sill": 0.1,
+     "head": 3.2
+    },
+    {
+     "x1": 14.65,
+     "y1": 7.75,
+     "x2": 17.55,
+     "y2": 7.95,
+     "id": "GF-SF3",
+     "tag": "SF1",
+     "orientation": "H",
+     "host_type": "storefront",
+     "_kind": "storefront",
+     "sill": 0.1,
+     "head": 3.2
+    },
+    {
+     "x1": 19.0,
+     "y1": 11.4,
+     "x2": 19.25,
+     "y2": 13.4,
+     "id": "GF-WE1",
+     "tag": "W3",
+     "orientation": "V",
+     "host_type": "wall",
+     "sill": 1.8,
+     "head": 3.2
+    },
+    {
+     "x1": 0.8,
+     "y1": 26.5,
+     "x2": 2.8,
+     "y2": 26.8,
+     "id": "GF-WO1",
+     "tag": "W2",
+     "orientation": "H",
+     "host_type": "wall",
+     "sill": 1.0,
+     "head": 2.4
+    }
+   ],
+   "rolling_shutters": [
+    {
+     "x1": 19.525,
+     "y1": 26.5,
+     "x2": 23.525,
+     "y2": 26.8,
+     "id": "GF-RS1",
+     "tag": "RS1",
+     "orientation": "H",
+     "host_type": "wall",
+     "height_m": 4.5
+    }
+   ],
+   "shafts": [
+    {
+     "x1": 5.0,
+     "y1": 16.0,
+     "x2": 5.45,
+     "y2": 16.45,
+     "id": "GF-SH2",
+     "stack_id": "S2"
+    },
+    {
+     "x1": 14.45,
+     "y1": 16.0,
+     "x2": 14.9,
+     "y2": 16.45,
+     "id": "GF-SH3",
+     "stack_id": "S3"
+    }
+   ],
+   "stairs": [
+    {
+     "id": "GF-ST1",
+     "total_risers": 24,
+     "enclosure_clear": {
+      "x1": 9.75,
+      "y1": 10.6,
+      "x2": 12.3,
+      "y2": 16.45
+     },
+     "flights": [
+      {
+       "x1": 9.75,
+       "y1": 11.82,
+       "x2": 10.925,
+       "y2": 14.9,
+       "id": "FW",
+       "width_m": 1.175,
+       "tread_m": 0.28,
+       "risers": 12
+      },
+      {
+       "x1": 11.125,
+       "y1": 11.82,
+       "x2": 12.3,
+       "y2": 14.9,
+       "id": "FE",
+       "width_m": 1.175,
+       "tread_m": 0.28,
+       "risers": 12
+      }
+     ],
+     "landings": [
+      {
+       "x1": 9.75,
+       "y1": 10.6,
+       "x2": 12.3,
+       "y2": 11.82,
+       "id": "LMID"
+      },
+      {
+       "x1": 9.75,
+       "y1": 14.9,
+       "x2": 12.3,
+       "y2": 16.45,
+       "id": "LTOP"
+      }
+     ]
+    }
+   ],
+   "ramps": [
+    {
+     "x1": 1.75,
+     "y1": 6.25,
+     "x2": 3.55,
+     "y2": 7.75,
+     "id": "GF-RAMP1",
+     "run_axis": "X",
+     "rise_m": 0.15,
+     "clear_width_m": 1.5,
+     "top_landing": {
+      "x1": 3.55,
+      "y1": 6.25,
+      "x2": 5.05,
+      "y2": 7.75
+     },
+     "bot_landing": {
+      "x1": 0.25,
+      "y1": 6.25,
+      "x2": 1.75,
+      "y2": 7.75
+     }
+    }
+   ],
+   "fixtures": [
+    {
+     "id": "GF-WC1-T",
+     "kind": "toilet",
+     "body_rect": {
+      "x1": 3.76,
+      "y1": 15.8,
+      "x2": 4.14,
+      "y2": 16.45
+     },
+     "wall_face": "TOP",
+     "anchor_y": 16.45
+    },
+    {
+     "id": "GF-WC1-V",
+     "kind": "vanity",
+     "body_rect": {
+      "x1": 4.35,
+      "y1": 14.85,
+      "x2": 4.8,
+      "y2": 15.35
+     },
+     "wall_face": "RIGHT",
+     "anchor_x": 4.8
+    },
+    {
+     "id": "GF-WC2-T",
+     "kind": "toilet",
+     "body_rect": {
+      "x1": 5.66,
+      "y1": 15.8,
+      "x2": 6.04,
+      "y2": 16.45
+     },
+     "wall_face": "TOP",
+     "anchor_y": 16.45
+    },
+    {
+     "id": "GF-WC2-V",
+     "kind": "vanity",
+     "body_rect": {
+      "x1": 5.0,
+      "y1": 14.85,
+      "x2": 5.45,
+      "y2": 15.35
+     },
+     "wall_face": "LEFT",
+     "anchor_x": 5.0
+    },
+    {
+     "id": "GF-WC3-T",
+     "kind": "toilet",
+     "body_rect": {
+      "x1": 15.11,
+      "y1": 15.8,
+      "x2": 15.49,
+      "y2": 16.45
+     },
+     "wall_face": "TOP",
+     "anchor_y": 16.45
+    },
+    {
+     "id": "GF-WC3-V",
+     "kind": "vanity",
+     "body_rect": {
+      "x1": 14.45,
+      "y1": 14.85,
+      "x2": 14.9,
+      "y2": 15.35
+     },
+     "wall_face": "LEFT",
+     "anchor_x": 14.45
+    },
+    {
+     "id": "GF-WC4-T",
+     "kind": "toilet",
+     "body_rect": {
+      "x1": 0.61,
+      "y1": 31.5,
+      "x2": 0.99,
+      "y2": 32.15
+     },
+     "wall_face": "TOP",
+     "anchor_y": 32.15
+    },
+    {
+     "id": "GF-WC4-V",
+     "kind": "vanity",
+     "body_rect": {
+      "x1": 1.15,
+      "y1": 30.45,
+      "x2": 1.75,
+      "y2": 30.9
+     },
+     "wall_face": "BOT",
+     "anchor_y": 30.45
+    }
+   ],
+   "ada_circles": [],
+   "corridors": [
+    {
+     "id": "GF-LOBBY-PASSAGE",
+     "min_width_m": 1.75,
+     "rects": [
+      {
+       "x1": 12.5,
+       "y1": 7.95,
+       "x2": 14.25,
+       "y2": 16.45
+      }
+     ]
+    }
+   ],
+   "driveways": [
+    {
+     "x1": 19.25,
+     "y1": 0.0,
+     "x2": 23.8,
+     "y2": 26.5,
+     "id": "GF-DRIVE"
+    }
+   ],
+   "rooms": [
+    {
+     "id": "GF-WC1",
+     "name": "SHOP 1 WC",
+     "rects": [
+      {
+       "x1": 3.5,
+       "y1": 14.8,
+       "x2": 4.8,
+       "y2": 16.45
+      }
+     ],
+     "requires_access": true
+    },
+    {
+     "id": "GF-WC2",
+     "name": "SHOP 2 WC",
+     "rects": [
+      {
+       "x1": 5.0,
+       "y1": 14.8,
+       "x2": 6.3,
+       "y2": 16.45
+      }
+     ],
+     "requires_access": true
+    },
+    {
+     "id": "GF-WC3",
+     "name": "SHOP 3 WC",
+     "rects": [
+      {
+       "x1": 14.45,
+       "y1": 14.8,
+       "x2": 15.75,
+       "y2": 16.45
+      }
+     ],
+     "requires_access": true
+    },
+    {
+     "id": "GF-SHOP1",
+     "name": "SHOP 1",
+     "rects": [
+      {
+       "x1": 0.25,
+       "y1": 7.95,
+       "x2": 4.8,
+       "y2": 14.65
+      },
+      {
+       "x1": 0.25,
+       "y1": 14.65,
+       "x2": 3.35,
+       "y2": 16.45
+      }
+     ],
+     "requires_access": true
+    },
+    {
+     "id": "GF-SHOP2",
+     "name": "SHOP 2",
+     "rects": [
+      {
+       "x1": 5.0,
+       "y1": 7.95,
+       "x2": 9.55,
+       "y2": 14.65
+      },
+      {
+       "x1": 6.45,
+       "y1": 14.65,
+       "x2": 9.55,
+       "y2": 16.45
+      }
+     ],
+     "requires_access": true
+    },
+    {
+     "id": "GF-SHOP3",
+     "name": "SHOP 3",
+     "rects": [
+      {
+       "x1": 14.45,
+       "y1": 7.95,
+       "x2": 19.0,
+       "y2": 14.65
+      },
+      {
+       "x1": 15.9,
+       "y1": 14.65,
+       "x2": 19.0,
+       "y2": 16.45
+      }
+     ],
+     "requires_access": true
+    },
+    {
+     "id": "GF-CORE-LOBBY",
+     "name": "OFFICE ENTRANCE LOBBY",
+     "rects": [
+      {
+       "x1": 12.5,
+       "y1": 7.95,
+       "x2": 14.25,
+       "y2": 16.45
+      }
+     ],
+     "requires_access": true
+    },
+    {
+     "id": "GF-STAIR",
+     "name": "FIRE STAIR",
+     "rects": [
+      {
+       "x1": 9.75,
+       "y1": 14.9,
+       "x2": 12.3,
+       "y2": 16.45
+      }
+     ],
+     "requires_access": true
+    },
+    {
+     "id": "GF-PUMP",
+     "name": "FIRE PUMP ROOM (2-HR)",
+     "rects": [
+      {
+       "x1": 0.25,
+       "y1": 16.7,
+       "x2": 3.25,
+       "y2": 19.45
+      }
+     ],
+     "requires_access": true
+    },
+    {
+     "id": "GF-ELEC",
+     "name": "LV ELECTRICAL ROOM (2-HR)",
+     "rects": [
+      {
+       "x1": 3.5,
+       "y1": 16.7,
+       "x2": 6.4,
+       "y2": 19.45
+      }
+     ],
+     "requires_access": true
+    },
+    {
+     "id": "GF-WAREHOUSE",
+     "name": "WAREHOUSE",
+     "rects": [
+      {
+       "x1": 3.75,
+       "y1": 26.8,
+       "x2": 23.75,
+       "y2": 35.75
+      },
+      {
+       "x1": 1.9,
+       "y1": 30.45,
+       "x2": 3.75,
+       "y2": 35.75
+      },
+      {
+       "x1": 0.25,
+       "y1": 32.3,
+       "x2": 1.9,
+       "y2": 35.75
+      }
+     ],
+     "requires_access": true
+    },
+    {
+     "id": "GF-WH-OFFICE",
+     "name": "SUPERVISOR OFFICE",
+     "rects": [
+      {
+       "x1": 0.25,
+       "y1": 26.8,
+       "x2": 3.6,
+       "y2": 30.3
+      }
+     ],
+     "requires_access": true
+    },
+    {
+     "id": "GF-WH-WC",
+     "name": "WC",
+     "rects": [
+      {
+       "x1": 0.25,
+       "y1": 30.45,
+       "x2": 1.75,
+       "y2": 32.15
+      }
+     ],
+     "requires_access": true
+    }
+   ],
+   "egress_paths": [
+    {
+     "id": "GF-EG-SHOP1",
+     "points": [
+      [
+       2.0,
+       14.0
+      ],
+      [
+       4.15,
+       8.6
+      ],
+      [
+       4.15,
+       7.0
+      ]
+     ],
+     "max_length_m": 23.0
+    },
+    {
+     "id": "GF-EG-WH-FAR",
+     "points": [
+      [
+       23.2,
+       35.2
+      ],
+      [
+       18.15,
+       27.4
+      ],
+      [
+       18.15,
+       26.0
+      ]
+     ],
+     "max_length_m": 23.0
+    },
+    {
+     "id": "GF-EG-WH-NW",
+     "points": [
+      [
+       3.0,
+       35.2
+      ],
+      [
+       4.55,
+       27.4
+      ],
+      [
+       4.55,
+       26.0
+      ]
+     ],
+     "max_length_m": 23.0
+    }
+   ],
+   "elevator": {
+    "id": "GF-LIFT",
+    "shaft_clear": {
+     "x1": 9.75,
+     "y1": 8.25,
+     "x2": 12.3,
+     "y2": 10.4
+    },
+    "cab": {
+     "x1": 10.8,
+     "y1": 8.725,
+     "x2": 12.25,
+     "y2": 9.925
+    },
+    "counterweight": {
+     "x1": 9.85,
+     "y1": 8.7,
+     "x2": 10.25,
+     "y2": 9.95
+    },
+    "lobby_clear": {
+     "x1": 12.5,
+     "y1": 8.575,
+     "x2": 14.25,
+     "y2": 10.075
+    },
+    "door_opening": {
+     "x1": 12.3,
+     "y1": 8.825,
+     "x2": 12.5,
+     "y2": 9.825,
+     "orientation": "V"
+    }
+   }
+  },
+  {
+   "id": "FF",
+   "ffl_m": 4.35,
+   "floor_to_floor_h_m": 4.2,
+   "allowed_envelope_rects": [
+    {
+     "x1": 0,
+     "y1": 6.0,
+     "x2": 19.25,
+     "y2": 18.5,
+     "id": "FF_BLOCK"
+    }
+   ],
+   "walls": [
+    {
+     "x1": 0.0,
+     "y1": 6.0,
+     "x2": 0.25,
+     "y2": 18.5,
+     "id": "FF-WB01",
+     "_fire_rating": "2HR-BLIND"
+    },
+    {
+     "x1": 0.25,
+     "y1": 6.0,
+     "x2": 1.0,
+     "y2": 6.25,
+     "id": "FF-WF02"
+    },
+    {
+     "x1": 3.8,
+     "y1": 6.0,
+     "x2": 10.2,
+     "y2": 6.25,
+     "id": "FF-WF03"
+    },
+    {
+     "x1": 13.0,
+     "y1": 6.0,
+     "x2": 15.3,
+     "y2": 6.25,
+     "id": "FF-WF04"
+    },
+    {
+     "x1": 18.1,
+     "y1": 6.0,
+     "x2": 19.25,
+     "y2": 6.25,
+     "id": "FF-WF05"
+    },
+    {
+     "x1": 19.0,
+     "y1": 6.25,
+     "x2": 19.25,
+     "y2": 7.2,
+     "id": "FF-WE06"
+    },
+    {
+     "x1": 19.0,
+     "y1": 9.6,
+     "x2": 19.25,
+     "y2": 11.3,
+     "id": "FF-WE07"
+    },
+    {
+     "x1": 19.0,
+     "y1": 13.3,
+     "x2": 19.25,
+     "y2": 15.5,
+     "id": "FF-WE08"
+    },
+    {
+     "x1": 19.0,
+     "y1": 16.3,
+     "x2": 19.25,
+     "y2": 18.25,
+     "id": "FF-WE09"
+    },
+    {
+     "x1": 0.25,
+     "y1": 18.25,
+     "x2": 1.2,
+     "y2": 18.5,
+     "id": "FF-WR10"
+    },
+    {
+     "x1": 3.8,
+     "y1": 18.25,
+     "x2": 8.1,
+     "y2": 18.5,
+     "id": "FF-WR11"
+    },
+    {
+     "x1": 9.2,
+     "y1": 18.25,
+     "x2": 12.7,
+     "y2": 18.5,
+     "id": "FF-WR12"
+    },
+    {
+     "x1": 13.9,
+     "y1": 18.25,
+     "x2": 19.0,
+     "y2": 18.5,
+     "id": "FF-WR13"
+    },
+    {
+     "x1": 7.55,
+     "y1": 6.25,
+     "x2": 7.75,
+     "y2": 8.4,
+     "id": "FF-WC14"
+    },
+    {
+     "x1": 7.55,
+     "y1": 9.4,
+     "x2": 7.75,
+     "y2": 11.45,
+     "id": "FF-WC15"
+    },
+    {
+     "x1": 7.55,
+     "y1": 12.45,
+     "x2": 7.75,
+     "y2": 14.1,
+     "id": "FF-WC16"
+    },
+    {
+     "x1": 7.55,
+     "y1": 15.1,
+     "x2": 7.75,
+     "y2": 18.25,
+     "id": "FF-WC17"
+    },
+    {
+     "x1": 0.25,
+     "y1": 10.1,
+     "x2": 7.55,
+     "y2": 10.3,
+     "id": "FF-WW18"
+    },
+    {
+     "x1": 0.25,
+     "y1": 13.6,
+     "x2": 7.55,
+     "y2": 13.8,
+     "id": "FF-WW19"
+    },
+    {
+     "x1": 4.8,
+     "y1": 13.8,
+     "x2": 5.0,
+     "y2": 14.0,
+     "id": "FF-GMS20"
+    },
+    {
+     "x1": 4.8,
+     "y1": 14.9,
+     "x2": 5.0,
+     "y2": 17.0,
+     "id": "FF-GMS21"
+    },
+    {
+     "x1": 4.8,
+     "y1": 17.8,
+     "x2": 5.0,
+     "y2": 18.25,
+     "id": "FF-GMS22"
+    },
+    {
+     "x1": 5.0,
+     "y1": 15.6,
+     "x2": 7.55,
+     "y2": 15.8,
+     "id": "FF-GMS23"
+    },
+    {
+     "x1": 9.55,
+     "y1": 8.05,
+     "x2": 12.5,
+     "y2": 8.25,
+     "id": "FF-CS24",
+     "_fire_rating": "2HR"
+    },
+    {
+     "x1": 9.75,
+     "y1": 10.4,
+     "x2": 12.3,
+     "y2": 10.6,
+     "id": "FF-CN25",
+     "_fire_rating": "2HR"
+    },
+    {
+     "x1": 9.55,
+     "y1": 8.05,
+     "x2": 9.75,
+     "y2": 15.24,
+     "id": "FF-CW26",
+     "_fire_rating": "2HR"
+    },
+    {
+     "x1": 9.55,
+     "y1": 16.2,
+     "x2": 9.75,
+     "y2": 18.25,
+     "id": "FF-CW27",
+     "_fire_rating": "2HR"
+    },
+    {
+     "x1": 12.3,
+     "y1": 8.05,
+     "x2": 12.5,
+     "y2": 8.825,
+     "id": "FF-CP28",
+     "_fire_rating": "2HR"
+    },
+    {
+     "x1": 12.3,
+     "y1": 9.825,
+     "x2": 12.5,
+     "y2": 15.34,
+     "id": "FF-CP29",
+     "_fire_rating": "2HR"
+    },
+    {
+     "x1": 12.3,
+     "y1": 16.3,
+     "x2": 12.5,
+     "y2": 16.45,
+     "id": "FF-CP30",
+     "_fire_rating": "2HR"
+    },
+    {
+     "x1": 10.925,
+     "y1": 11.82,
+     "x2": 11.125,
+     "y2": 14.9,
+     "id": "FF-SPN31",
+     "_fire_rating": "2HR"
+    },
+    {
+     "x1": 9.75,
+     "y1": 16.45,
+     "x2": 12.85,
+     "y2": 16.65,
+     "id": "FF-CN232",
+     "_fire_rating": "2HR"
+    },
+    {
+     "x1": 13.75,
+     "y1": 16.45,
+     "x2": 14.25,
+     "y2": 16.65,
+     "id": "FF-CN233",
+     "_fire_rating": "2HR"
+    },
+    {
+     "x1": 7.75,
+     "y1": 16.25,
+     "x2": 8.2,
+     "y2": 16.45,
+     "id": "FF-IT34"
+    },
+    {
+     "x1": 9.1,
+     "y1": 16.25,
+     "x2": 9.55,
+     "y2": 16.45,
+     "id": "FF-IT35"
+    },
+    {
+     "x1": 14.25,
+     "y1": 6.25,
+     "x2": 14.45,
+     "y2": 9.05,
+     "id": "FF-EW36"
+    },
+    {
+     "x1": 14.25,
+     "y1": 10.05,
+     "x2": 14.45,
+     "y2": 11.6,
+     "id": "FF-EW37"
+    },
+    {
+     "x1": 14.25,
+     "y1": 12.6,
+     "x2": 14.45,
+     "y2": 14.3,
+     "id": "FF-EW38"
+    },
+    {
+     "x1": 14.25,
+     "y1": 15.4,
+     "x2": 14.45,
+     "y2": 18.25,
+     "id": "FF-EW39"
+    },
+    {
+     "x1": 14.45,
+     "y1": 10.5,
+     "x2": 19.0,
+     "y2": 10.7,
+     "id": "FF-EW40"
+    },
+    {
+     "x1": 14.45,
+     "y1": 13.75,
+     "x2": 19.0,
+     "y2": 13.95,
+     "id": "FF-EW41"
+    },
+    {
+     "x1": 16.4,
+     "y1": 13.95,
+     "x2": 16.6,
+     "y2": 14.3,
+     "id": "FF-WET42"
+    },
+    {
+     "x1": 16.4,
+     "y1": 15.1,
+     "x2": 16.6,
+     "y2": 15.65,
+     "id": "FF-WET43"
+    },
+    {
+     "x1": 16.4,
+     "y1": 16.75,
+     "x2": 16.6,
+     "y2": 18.25,
+     "id": "FF-WET44"
+    },
+    {
+     "x1": 16.6,
+     "y1": 15.15,
+     "x2": 19.0,
+     "y2": 15.3,
+     "id": "FF-WET45"
+    }
+   ],
+   "columns": [
+    {
+     "id": "FF-CA1",
+     "cx": 0.125,
+     "cy": 6.125,
+     "w": 0.25,
+     "d": 0.25
+    },
+    {
+     "id": "FF-CB1",
+     "cx": 4.9,
+     "cy": 6.125,
+     "w": 0.3,
+     "d": 0.25
+    },
+    {
+     "id": "FF-CC1",
+     "cx": 9.65,
+     "cy": 6.125,
+     "w": 0.3,
+     "d": 0.25
+    },
+    {
+     "id": "FF-CD1",
+     "cx": 14.35,
+     "cy": 6.125,
+     "w": 0.3,
+     "d": 0.25
+    },
+    {
+     "id": "FF-CE1",
+     "cx": 19.125,
+     "cy": 6.125,
+     "w": 0.25,
+     "d": 0.25
+    },
+    {
+     "id": "FF-CA2",
+     "cx": 0.125,
+     "cy": 10.5,
+     "w": 0.25,
+     "d": 0.6
+    },
+    {
+     "id": "FF-CA3",
+     "cx": 0.125,
+     "cy": 16.575,
+     "w": 0.25,
+     "d": 0.25
+    },
+    {
+     "id": "FF-CB3",
+     "cx": 4.9,
+     "cy": 16.575,
+     "w": 0.2,
+     "d": 0.25
+    },
+    {
+     "id": "FF-CC2",
+     "cx": 9.65,
+     "cy": 10.5,
+     "w": 0.2,
+     "d": 0.6
+    },
+    {
+     "id": "FF-CC3",
+     "cx": 9.65,
+     "cy": 16.575,
+     "w": 0.2,
+     "d": 0.25
+    },
+    {
+     "id": "FF-CD2",
+     "cx": 14.35,
+     "cy": 10.5,
+     "w": 0.2,
+     "d": 0.6
+    },
+    {
+     "id": "FF-CD3",
+     "cx": 14.35,
+     "cy": 16.575,
+     "w": 0.2,
+     "d": 0.25
+    },
+    {
+     "id": "FF-CE2",
+     "cx": 19.125,
+     "cy": 10.5,
+     "w": 0.25,
+     "d": 0.6
+    },
+    {
+     "id": "FF-CE3",
+     "cx": 19.125,
+     "cy": 16.575,
+     "w": 0.25,
+     "d": 0.25
+    }
+   ],
+   "doors": [
+    {
+     "x1": 8.2,
+     "y1": 16.25,
+     "x2": 9.1,
+     "y2": 16.45,
+     "id": "FF-DIT",
+     "tag": "D3",
+     "orientation": "H",
+     "type": "single",
+     "host_type": "wall",
+     "swing": "UP",
+     "hinge": "LEFT",
+     "connects": [
+      "FF-CORRIDOR-W",
+      "FF-ARCHIVE"
+     ]
+    },
+    {
+     "x1": 7.55,
+     "y1": 8.4,
+     "x2": 7.75,
+     "y2": 9.4,
+     "id": "FF-DTECH",
+     "tag": "D2",
+     "orientation": "V",
+     "type": "single",
+     "host_type": "wall",
+     "swing": "LEFT",
+     "hinge": "TOP",
+     "connects": [
+      "FF-CORRIDOR-W",
+      "FF-TECH"
+     ]
+    },
+    {
+     "x1": 7.55,
+     "y1": 11.45,
+     "x2": 7.75,
+     "y2": 12.45,
+     "id": "FF-DFIN",
+     "tag": "D2",
+     "orientation": "V",
+     "type": "single",
+     "host_type": "wall",
+     "swing": "LEFT",
+     "hinge": "TOP",
+     "connects": [
+      "FF-CORRIDOR-W",
+      "FF-FIN"
+     ]
+    },
+    {
+     "x1": 7.55,
+     "y1": 14.1,
+     "x2": 7.75,
+     "y2": 15.1,
+     "id": "FF-DGM",
+     "tag": "D2",
+     "orientation": "V",
+     "type": "single",
+     "host_type": "wall",
+     "swing": "LEFT",
+     "hinge": "BOT",
+     "connects": [
+      "FF-CORRIDOR-W",
+      "FF-GM-SEC"
+     ]
+    },
+    {
+     "x1": 4.8,
+     "y1": 14.0,
+     "x2": 5.0,
+     "y2": 14.9,
+     "id": "FF-DGMV",
+     "tag": "D2",
+     "orientation": "V",
+     "type": "single",
+     "host_type": "wall",
+     "swing": "LEFT",
+     "hinge": "BOT",
+     "connects": [
+      "FF-GM-SEC",
+      "FF-GM"
+     ]
+    },
+    {
+     "x1": 4.8,
+     "y1": 17.0,
+     "x2": 5.0,
+     "y2": 17.8,
+     "id": "FF-DGMWC",
+     "tag": "D3",
+     "orientation": "V",
+     "type": "single",
+     "host_type": "wall",
+     "swing": "RIGHT",
+     "hinge": "TOP",
+     "connects": [
+      "FF-GM",
+      "FF-GM-WC"
+     ]
+    },
+    {
+     "x1": 9.55,
+     "y1": 15.24,
+     "x2": 9.75,
+     "y2": 16.2,
+     "id": "FF-FD4",
+     "tag": "FD4",
+     "orientation": "V",
+     "type": "single",
+     "host_type": "wall",
+     "swing": "RIGHT",
+     "hinge": "TOP",
+     "connects": [
+      "FF-CORRIDOR-W",
+      "FF-STAIR"
+     ]
+    },
+    {
+     "x1": 12.3,
+     "y1": 15.34,
+     "x2": 12.5,
+     "y2": 16.3,
+     "id": "FF-FD5",
+     "tag": "FD5",
+     "orientation": "V",
+     "type": "single",
+     "host_type": "wall",
+     "swing": "LEFT",
+     "hinge": "TOP",
+     "connects": [
+      "FF-CORE-LOBBY",
+      "FF-STAIR"
+     ]
+    },
+    {
+     "x1": 14.25,
+     "y1": 9.05,
+     "x2": 14.45,
+     "y2": 10.05,
+     "id": "FF-DMEET",
+     "tag": "D2",
+     "orientation": "V",
+     "type": "single",
+     "host_type": "wall",
+     "swing": "RIGHT",
+     "hinge": "BOT",
+     "connects": [
+      "FF-CORE-LOBBY",
+      "FF-MEET"
+     ]
+    },
+    {
+     "x1": 14.25,
+     "y1": 11.6,
+     "x2": 14.45,
+     "y2": 12.6,
+     "id": "FF-DADM",
+     "tag": "D2",
+     "orientation": "V",
+     "type": "single",
+     "host_type": "wall",
+     "swing": "RIGHT",
+     "hinge": "BOT",
+     "connects": [
+      "FF-CORE-LOBBY",
+      "FF-ADMIN"
+     ]
+    },
+    {
+     "x1": 14.25,
+     "y1": 14.3,
+     "x2": 14.45,
+     "y2": 15.4,
+     "id": "FF-DVEST",
+     "tag": "D2",
+     "orientation": "V",
+     "type": "single",
+     "host_type": "wall",
+     "swing": "RIGHT",
+     "hinge": "BOT",
+     "is_ada": true,
+     "connects": [
+      "FF-CORE-LOBBY",
+      "FF-VEST"
+     ]
+    },
+    {
+     "x1": 16.4,
+     "y1": 14.3,
+     "x2": 16.6,
+     "y2": 15.1,
+     "id": "FF-DSWC",
+     "tag": "D3",
+     "orientation": "V",
+     "type": "single",
+     "host_type": "wall",
+     "swing": "RIGHT",
+     "hinge": "TOP",
+     "connects": [
+      "FF-VEST",
+      "FF-SWC"
+     ]
+    },
+    {
+     "x1": 16.4,
+     "y1": 15.65,
+     "x2": 16.6,
+     "y2": 16.75,
+     "id": "FF-DAWC",
+     "tag": "D4",
+     "orientation": "V",
+     "type": "single",
+     "host_type": "wall",
+     "swing": "LEFT",
+     "hinge": "BOT",
+     "is_ada": true,
+     "connects": [
+      "FF-VEST",
+      "FF-AWC"
+     ]
+    },
+    {
+     "x1": 12.85,
+     "y1": 16.45,
+     "x2": 13.75,
+     "y2": 16.65,
+     "id": "FF-DPAN",
+     "tag": "D3",
+     "orientation": "H",
+     "type": "single",
+     "host_type": "wall",
+     "swing": "UP",
+     "hinge": "LEFT",
+     "connects": [
+      "FF-CORE-LOBBY",
+      "FF-PANTRY"
+     ]
+    }
+   ],
+   "windows": [
+    {
+     "x1": 1.0,
+     "y1": 6.0,
+     "x2": 3.8,
+     "y2": 6.25,
+     "id": "FF-RW-TECH",
+     "tag": "R1",
+     "orientation": "H",
+     "host_type": "wall",
+     "roshan_depth_m": 1.2,
+     "sill": 0.95,
+     "head": 3.3
+    },
+    {
+     "x1": 10.2,
+     "y1": 6.0,
+     "x2": 13.0,
+     "y2": 6.25,
+     "id": "FF-RW-REC",
+     "tag": "R1",
+     "orientation": "H",
+     "host_type": "wall",
+     "roshan_depth_m": 1.2,
+     "sill": 0.95,
+     "head": 3.3
+    },
+    {
+     "x1": 15.3,
+     "y1": 6.0,
+     "x2": 18.1,
+     "y2": 6.25,
+     "id": "FF-RW-MEET",
+     "tag": "R1",
+     "orientation": "H",
+     "host_type": "wall",
+     "roshan_depth_m": 1.2,
+     "sill": 0.95,
+     "head": 3.3
+    },
+    {
+     "x1": 19.0,
+     "y1": 7.2,
+     "x2": 19.25,
+     "y2": 9.6,
+     "id": "FF-WE-MEET",
+     "tag": "W1",
+     "orientation": "V",
+     "host_type": "wall",
+     "sill": 0.95,
+     "head": 2.6
+    },
+    {
+     "x1": 19.0,
+     "y1": 11.3,
+     "x2": 19.25,
+     "y2": 13.3,
+     "id": "FF-WE-ADM",
+     "tag": "W1",
+     "orientation": "V",
+     "host_type": "wall",
+     "sill": 0.95,
+     "head": 2.6
+    },
+    {
+     "x1": 19.0,
+     "y1": 15.5,
+     "x2": 19.25,
+     "y2": 16.3,
+     "id": "FF-WE-AWC",
+     "tag": "W4",
+     "orientation": "V",
+     "host_type": "wall",
+     "sill": 1.8,
+     "head": 2.4
+    },
+    {
+     "x1": 1.2,
+     "y1": 18.25,
+     "x2": 3.8,
+     "y2": 18.5,
+     "id": "FF-WR-GM",
+     "tag": "W1",
+     "orientation": "H",
+     "host_type": "wall",
+     "sill": 0.95,
+     "head": 2.6
+    },
+    {
+     "x1": 12.7,
+     "y1": 18.25,
+     "x2": 13.9,
+     "y2": 18.5,
+     "id": "FF-WR-PAN",
+     "tag": "W2",
+     "orientation": "H",
+     "host_type": "wall",
+     "sill": 1.1,
+     "head": 2.4
+    },
+    {
+     "x1": 8.1,
+     "y1": 18.25,
+     "x2": 9.2,
+     "y2": 18.5,
+     "id": "FF-WR-IT",
+     "tag": "W4",
+     "orientation": "H",
+     "host_type": "wall",
+     "sill": 1.8,
+     "head": 2.4
+    }
+   ],
+   "rolling_shutters": [],
+   "shafts": [
+    {
+     "x1": 14.45,
+     "y1": 16.0,
+     "x2": 14.9,
+     "y2": 16.45,
+     "id": "FF-SH3",
+     "stack_id": "S3"
+    }
+   ],
+   "stairs": [
+    {
+     "id": "FF-ST1",
+     "total_risers": 24,
+     "enclosure_clear": {
+      "x1": 9.75,
+      "y1": 10.6,
+      "x2": 12.3,
+      "y2": 16.45
+     },
+     "flights": [
+      {
+       "x1": 9.75,
+       "y1": 11.82,
+       "x2": 10.925,
+       "y2": 14.9,
+       "id": "FW",
+       "width_m": 1.175,
+       "tread_m": 0.28,
+       "risers": 12
+      },
+      {
+       "x1": 11.125,
+       "y1": 11.82,
+       "x2": 12.3,
+       "y2": 14.9,
+       "id": "FE",
+       "width_m": 1.175,
+       "tread_m": 0.28,
+       "risers": 12
+      }
+     ],
+     "landings": [
+      {
+       "x1": 9.75,
+       "y1": 10.6,
+       "x2": 12.3,
+       "y2": 11.82,
+       "id": "LMID"
+      },
+      {
+       "x1": 9.75,
+       "y1": 14.9,
+       "x2": 12.3,
+       "y2": 16.45,
+       "id": "LTOP"
+      }
+     ]
+    }
+   ],
+   "ramps": [],
+   "fixtures": [
+    {
+     "id": "FF-GMWC-T",
+     "kind": "toilet",
+     "body_rect": {
+      "x1": 6.36,
+      "y1": 17.6,
+      "x2": 6.74,
+      "y2": 18.25
+     },
+     "wall_face": "TOP",
+     "anchor_y": 18.25
+    },
+    {
+     "id": "FF-GMWC-V",
+     "kind": "vanity",
+     "body_rect": {
+      "x1": 5.55,
+      "y1": 15.8,
+      "x2": 6.35,
+      "y2": 16.3
+     },
+     "wall_face": "BOT",
+     "anchor_y": 15.8
+    },
+    {
+     "id": "FF-SWC-T",
+     "kind": "toilet",
+     "body_rect": {
+      "x1": 18.35,
+      "y1": 14.36,
+      "x2": 19.0,
+      "y2": 14.74
+     },
+     "wall_face": "RIGHT",
+     "anchor_x": 19.0
+    },
+    {
+     "id": "FF-SWC-V",
+     "kind": "vanity",
+     "body_rect": {
+      "x1": 17.1,
+      "y1": 13.95,
+      "x2": 17.6,
+      "y2": 14.4
+     },
+     "wall_face": "BOT",
+     "anchor_y": 13.95
+    },
+    {
+     "id": "FF-AWC-T",
+     "kind": "toilet",
+     "body_rect": {
+      "x1": 16.86,
+      "y1": 17.6,
+      "x2": 17.24,
+      "y2": 18.25
+     },
+     "wall_face": "TOP",
+     "anchor_y": 18.25,
+     "is_ada": true,
+     "transfer_side": "RIGHT",
+     "grab_bars": [
+      {
+       "x1": 16.6,
+       "y1": 16.875,
+       "x2": 16.64,
+       "y2": 17.945
+      }
+     ]
+    },
+    {
+     "id": "FF-AWC-V",
+     "kind": "vanity",
+     "body_rect": {
+      "x1": 18.45,
+      "y1": 17.3,
+      "x2": 19.0,
+      "y2": 17.8
+     },
+     "wall_face": "RIGHT",
+     "anchor_x": 19.0
+    },
+    {
+     "id": "FF-VST-V",
+     "kind": "vanity",
+     "body_rect": {
+      "x1": 14.45,
+      "y1": 17.3,
+      "x2": 14.95,
+      "y2": 18.1
+     },
+     "wall_face": "LEFT",
+     "anchor_x": 14.45
+    },
+    {
+     "id": "FF-PAN-C",
+     "kind": "counter",
+     "body_rect": {
+      "x1": 10.0,
+      "y1": 17.65,
+      "x2": 11.8,
+      "y2": 18.25
+     },
+     "wall_face": "TOP",
+     "anchor_y": 18.25
+    }
+   ],
+   "ada_circles": [
+    {
+     "id": "FF-ADA1",
+     "cx": 18.1,
+     "cy": 16.4,
+     "radius_m": 0.75
+    }
+   ],
+   "corridors": [
+    {
+     "id": "FF-CORR-W",
+     "min_width_m": 1.8,
+     "rects": [
+      {
+       "x1": 7.75,
+       "y1": 6.25,
+       "x2": 9.55,
+       "y2": 16.25
+      }
+     ]
+    },
+    {
+     "id": "FF-GALLERY",
+     "min_width_m": 1.8,
+     "rects": [
+      {
+       "x1": 7.75,
+       "y1": 6.25,
+       "x2": 12.5,
+       "y2": 8.05
+      }
+     ]
+    },
+    {
+     "id": "FF-LOBBY",
+     "min_width_m": 1.75,
+     "rects": [
+      {
+       "x1": 12.5,
+       "y1": 6.25,
+       "x2": 14.25,
+       "y2": 16.45
+      }
+     ]
+    }
+   ],
+   "driveways": [],
+   "rooms": [
+    {
+     "id": "FF-TECH",
+     "name": "TECHNICAL & ENGINEERING",
+     "rects": [
+      {
+       "x1": 0.25,
+       "y1": 6.25,
+       "x2": 7.55,
+       "y2": 10.1
+      }
+     ],
+     "requires_access": true
+    },
+    {
+     "id": "FF-FIN",
+     "name": "FINANCE & ARCHIVE",
+     "rects": [
+      {
+       "x1": 0.25,
+       "y1": 10.3,
+       "x2": 7.55,
+       "y2": 13.6
+      }
+     ],
+     "requires_access": true
+    },
+    {
+     "id": "FF-GM",
+     "name": "GENERAL MANAGER",
+     "rects": [
+      {
+       "x1": 0.25,
+       "y1": 13.8,
+       "x2": 4.8,
+       "y2": 18.25
+      }
+     ],
+     "requires_access": true
+    },
+    {
+     "id": "FF-GM-SEC",
+     "name": "GM ANTE-ROOM / ARCHIVE",
+     "rects": [
+      {
+       "x1": 5.0,
+       "y1": 13.8,
+       "x2": 7.55,
+       "y2": 15.6
+      }
+     ],
+     "requires_access": true
+    },
+    {
+     "id": "FF-GM-WC",
+     "name": "GM PRIVATE WC",
+     "rects": [
+      {
+       "x1": 5.0,
+       "y1": 15.8,
+       "x2": 7.55,
+       "y2": 18.25
+      }
+     ],
+     "requires_access": true
+    },
+    {
+     "id": "FF-CORRIDOR-W",
+     "name": "CORRIDOR",
+     "rects": [
+      {
+       "x1": 7.75,
+       "y1": 6.25,
+       "x2": 9.55,
+       "y2": 16.25
+      }
+     ],
+     "requires_access": true
+    },
+    {
+     "id": "FF-ARCHIVE",
+     "name": "IT / PLANS ARCHIVE",
+     "rects": [
+      {
+       "x1": 7.75,
+       "y1": 16.45,
+       "x2": 9.55,
+       "y2": 18.25
+      }
+     ],
+     "requires_access": true
+    },
+    {
+     "id": "FF-CORE-LOBBY",
+     "name": "RECEPTION & WAITING",
+     "rects": [
+      {
+       "x1": 9.55,
+       "y1": 6.25,
+       "x2": 12.5,
+       "y2": 8.05
+      },
+      {
+       "x1": 12.5,
+       "y1": 6.25,
+       "x2": 14.25,
+       "y2": 16.45
+      }
+     ],
+     "requires_access": true
+    },
+    {
+     "id": "FF-STAIR",
+     "name": "FIRE STAIR",
+     "rects": [
+      {
+       "x1": 9.75,
+       "y1": 14.9,
+       "x2": 12.3,
+       "y2": 16.45
+      }
+     ],
+     "requires_access": true
+    },
+    {
+     "id": "FF-PANTRY",
+     "name": "PANTRY",
+     "rects": [
+      {
+       "x1": 9.75,
+       "y1": 16.65,
+       "x2": 14.25,
+       "y2": 18.25
+      }
+     ],
+     "requires_access": true
+    },
+    {
+     "id": "FF-MEET",
+     "name": "MEETING ROOM",
+     "rects": [
+      {
+       "x1": 14.45,
+       "y1": 6.25,
+       "x2": 19.0,
+       "y2": 10.5
+      }
+     ],
+     "requires_access": true
+    },
+    {
+     "id": "FF-ADMIN",
+     "name": "ADMIN OFFICE",
+     "rects": [
+      {
+       "x1": 14.45,
+       "y1": 10.7,
+       "x2": 19.0,
+       "y2": 13.75
+      }
+     ],
+     "requires_access": true
+    },
+    {
+     "id": "FF-VEST",
+     "name": "WASH LOBBY",
+     "rects": [
+      {
+       "x1": 14.45,
+       "y1": 13.95,
+       "x2": 16.4,
+       "y2": 18.25
+      }
+     ],
+     "requires_access": true
+    },
+    {
+     "id": "FF-SWC",
+     "name": "STAFF WC",
+     "rects": [
+      {
+       "x1": 16.6,
+       "y1": 13.95,
+       "x2": 19.0,
+       "y2": 15.15
+      }
+     ],
+     "requires_access": true
+    },
+    {
+     "id": "FF-AWC",
+     "name": "ACCESSIBLE WC",
+     "rects": [
+      {
+       "x1": 16.6,
+       "y1": 15.3,
+       "x2": 19.0,
+       "y2": 18.25
+      }
+     ],
+     "requires_access": true
+    }
+   ],
+   "egress_paths": [
+    {
+     "id": "FF-EG-TECH",
+     "points": [
+      [
+       0.8,
+       6.8
+      ],
+      [
+       7.0,
+       8.9
+      ],
+      [
+       8.65,
+       8.9
+      ],
+      [
+       8.65,
+       15.6
+      ],
+      [
+       10.2,
+       15.6
+      ]
+     ],
+     "max_length_m": 23.0
+    },
+    {
+     "id": "FF-EG-GM",
+     "points": [
+      [
+       1.0,
+       17.7
+      ],
+      [
+       4.3,
+       14.45
+      ],
+      [
+       5.6,
+       14.45
+      ],
+      [
+       7.0,
+       14.6
+      ],
+      [
+       8.65,
+       14.6
+      ],
+      [
+       8.65,
+       15.6
+      ],
+      [
+       10.2,
+       15.6
+      ]
+     ],
+     "max_length_m": 23.0
+    },
+    {
+     "id": "FF-EG-MEET",
+     "points": [
+      [
+       18.6,
+       6.8
+      ],
+      [
+       15.0,
+       9.55
+      ],
+      [
+       13.4,
+       9.55
+      ],
+      [
+       13.4,
+       15.6
+      ],
+      [
+       11.9,
+       15.6
+      ]
+     ],
+     "max_length_m": 23.0
+    }
+   ],
+   "elevator": {
+    "id": "FF-LIFT",
+    "shaft_clear": {
+     "x1": 9.75,
+     "y1": 8.25,
+     "x2": 12.3,
+     "y2": 10.4
+    },
+    "cab": {
+     "x1": 10.8,
+     "y1": 8.725,
+     "x2": 12.25,
+     "y2": 9.925
+    },
+    "counterweight": {
+     "x1": 9.85,
+     "y1": 8.7,
+     "x2": 10.25,
+     "y2": 9.95
+    },
+    "lobby_clear": {
+     "x1": 12.5,
+     "y1": 8.575,
+     "x2": 14.25,
+     "y2": 10.075
+    },
+    "door_opening": {
+     "x1": 12.3,
+     "y1": 8.825,
+     "x2": 12.5,
+     "y2": 9.825,
+     "orientation": "V"
+    }
+   }
+  }
+ ],
+ "_site": {
+  "street_width_m": 30.0,
+  "neighbors": {
+   "E": "blind 2-hr",
+   "W": "blind 2-hr",
+   "N": "blind 2-hr"
+  },
+  "levels": {
+   "street": 0.0,
+   "gf": 0.15,
+   "ff": 4.35,
+   "roof": 8.55,
+   "parapet": 10.05,
+   "wh_floor": 0.15,
+   "wh_clear": 6.0,
+   "wh_eaves": 6.9,
+   "wh_ridge": 7.8
+  },
+  "parking": [
+   {
+    "id": "P-ADA",
+    "x": 0.25,
+    "y": 0.0,
+    "w": 3.6,
+    "d": 5.5,
+    "ada": true
+   },
+   {
+    "id": "P1",
+    "x": 3.85,
+    "y": 0.0,
+    "w": 2.5,
+    "d": 5.5,
+    "ada": false
+   },
+   {
+    "id": "P2",
+    "x": 6.35,
+    "y": 0.0,
+    "w": 2.5,
+    "d": 5.5,
+    "ada": false
+   },
+   {
+    "id": "P3",
+    "x": 8.85,
+    "y": 0.0,
+    "w": 2.5,
+    "d": 5.5,
+    "ada": false
+   },
+   {
+    "id": "P4",
+    "x": 11.35,
+    "y": 0.0,
+    "w": 2.5,
+    "d": 5.5,
+    "ada": false
+   },
+   {
+    "id": "P5",
+    "x": 13.85,
+    "y": 0.0,
+    "w": 2.5,
+    "d": 5.5,
+    "ada": false
+   },
+   {
+    "id": "P6",
+    "x": 16.35,
+    "y": 0.0,
+    "w": 2.5,
+    "d": 5.5,
+    "ada": false
+   }
+  ],
+  "tanks": [
+   {
+    "id": "T-POT",
+    "name": "POTABLE WATER TANK 15 m3 (traffic-rated RC)",
+    "rect": {
+     "x1": 4.4,
+     "y1": 1.0,
+     "x2": 8.4,
+     "y2": 3.5
+    },
+    "depth_m": 1.6,
+    "vol_m3": 16.0
+   },
+   {
+    "id": "T-SEP",
+    "name": "SEPTIC TANK / BAYARA (2-chamber RC, D400 traffic-rated slab)",
+    "rect": {
+     "x1": 20.0,
+     "y1": 0.9,
+     "x2": 23.2,
+     "y2": 4.4
+    },
+    "depth_m": 2.0,
+    "vol_m3": 22.4
+   },
+   {
+    "id": "T-FIRE",
+    "name": "FIRE WATER TANK 40 m3 NFPA 22 (traffic-rated)",
+    "rect": {
+     "x1": 0.6,
+     "y1": 20.2,
+     "x2": 6.6,
+     "y2": 24.7
+    },
+    "depth_m": 1.6,
+    "vol_m3": 43.2
+   }
+  ],
+  "inspection_chambers": [
+   {
+    "id": "IC1",
+    "cx": 7.6,
+    "cy": 25.3,
+    "s": 0.6
+   },
+   {
+    "id": "IC2",
+    "cx": 8.4,
+    "cy": 17.5,
+    "s": 0.6
+   },
+   {
+    "id": "IC3",
+    "cx": 16.8,
+    "cy": 17.5,
+    "s": 0.6
+   },
+   {
+    "id": "IC4",
+    "cx": 20.4,
+    "cy": 8.0,
+    "s": 0.6,
+    "cover": "D400"
+   },
+   {
+    "id": "IC5",
+    "cx": 20.4,
+    "cy": 17.4,
+    "s": 0.6,
+    "cover": "D400"
+   },
+   {
+    "id": "IC0",
+    "cx": 2.0,
+    "cy": 25.9,
+    "s": 0.6
+   }
+  ],
+  "sewer_route": [
+   [
+    2.0,
+    25.9
+   ],
+   [
+    7.6,
+    25.3
+   ],
+   [
+    8.4,
+    17.5
+   ],
+   [
+    16.8,
+    17.5
+   ],
+   [
+    20.4,
+    17.4
+   ],
+   [
+    20.4,
+    8.0
+   ],
+   [
+    21.6,
+    4.4
+   ]
+  ],
+  "sewer_branches": [
+   [
+    [
+     5.225,
+     16.225
+    ],
+    [
+     8.4,
+     16.225
+    ],
+    [
+     8.4,
+     17.5
+    ]
+   ],
+   [
+    [
+     14.675,
+     16.225
+    ],
+    [
+     16.8,
+     16.225
+    ],
+    [
+     16.8,
+     17.5
+    ]
+   ],
+   [
+    [
+     1.0,
+     31.3
+    ],
+    [
+     2.0,
+     31.3
+    ],
+    [
+     2.0,
+     25.9
+    ]
+   ]
+  ],
+  "truck": {
+   "name": "Medium box truck (Dina)",
+   "L": 6.5,
+   "W": 2.3,
+   "R_outer": 6.8,
+   "ref_point": "rear_axle_mid",
+   "wheelbase": 3.9,
+   "front_overhang": 1.1,
+   "rear_overhang": 1.5,
+   "path_fwd": [
+    [
+     21.525,
+     3.0
+    ],
+    [
+     21.525,
+     17.2
+    ],
+    [
+     20.84,
+     19.75
+    ],
+    [
+     18.975,
+     21.617
+    ],
+    [
+     16.425,
+     22.3
+    ],
+    [
+     12.0,
+     22.3
+    ]
+   ],
+   "path_rev": [
+    [
+     12.0,
+     22.3
+    ],
+    [
+     16.0,
+     22.3
+    ],
+    [
+     18.763,
+     23.04
+    ],
+    [
+     20.785,
+     25.063
+    ],
+    [
+     21.525,
+     27.825
+    ],
+    [
+     21.525,
+     32.2
+    ]
+   ],
+   "path_out": [
+    [
+     21.525,
+     32.2
+    ],
+    [
+     21.525,
+     3.0
+    ]
+   ]
+  },
+  "section_AA_x": 13.375,
+  "section_note": "Cut A-A runs N-S at X=13.375 through the arcade, office entrance, GF/FF lobby, pantry and window, rear staff door, service yard, warehouse solid south wall (between FE2 and RS1) and warehouse hall; looking east.",
+  "north_azimuth_deg": 0.0
+ },
+ "_test": {
+  "expect": "CHK15_STACK_DISCONTINUOUS",
+  "why": "GF stack S2 has no shaft on FF (vent cannot reach the roof)."
+ }
+}

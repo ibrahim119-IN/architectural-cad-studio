@@ -5,6 +5,21 @@ Every change — by a person or an AI agent — MUST append an entry under the a
 
 ---
 
+## [1.2.0] — Field Lessons From a Madinah Mixed-Use Project (Retail + HQ + Warehouse)
+### New Gate 0 validators (`extensions/validators/`)
+- `CHK15_stack_continuity` — a wet stack that stops below the top floor fails (a shop stack ended under the GM office).
+- `CHK16_fire_rated_enclosures` — opt-in: walls around stairs and 2-hr rooms need `_fire_rating` (a stair/pantry wall and the wall at the pump/LV rooms were unrated).
+- `CHK17_ada_door_zone_and_grabs` — ADA door clear zones must be free of shafts and fixtures; ADA side grab bar >= 1.07 m (a shaft sat in the accessible WC door zone; the bar was 0.80 m).
+- `CHK18_stair_door_landing` — a door swinging onto a stair landing must leave half the stair width clear (1.00 m leaves left 0.55 m).
+- `CHK19_site_truck_and_sewer` — truck path reference point, bend radius, parked body past the shutter; sewer chambers at bends, D400 under truck paths, a branch per stack, no pipes under pump/LV rooms.
+### Code pack, schema & lessons
+- `saudi-sbc-almadinah.md`: meeting rooms as assembly in the single-exit test, both parking ratios, pedestrian gate for walled yards, rated enclosures, sewer rules, truck path definition, setbacks for streets other than 40 m.
+- `plan-spec-schema.md`: optional `site` block, `_fire_rating`, `min_flight_width_m`.
+- `lessons-learned.md`: items 22–27 (section notes, stopped columns under executive offices, truck reference point, COM window plotting order, wrapped MText notes, `GetActiveObject` in PowerShell 7).
+### Verified
+- The five validators flag every defect the specialist reviews found in the project's pre-review spec and pass its final spec (`PASS | ERRORS=0 | EXTENSIONS=5`).
+- New examples, one per validator: `stack_not_continued`, `stair_wall_unrated`, `ada_grab_bar_short`, `stair_door_blocks_landing`, `truck_path_no_ref_point`.
+
 ## [1.1.0] — Portable Across Any Model & Harness, Hardened Gate 0
 ### Gate 0 (`Validate-ArchPlan.ps1`)
 - New `CHK00` spec completeness gate: an empty or incomplete `plan_spec.json` (no floors, no walls, no buildable envelope, missing tolerances, missing/duplicate ids, invalid door fields, invalid JSON) now FAILS instead of passing.

@@ -16,6 +16,7 @@ Start from [`examples/plan_spec.example.json`](../../../examples/plan_spec.examp
 | `option_code` | optional | Proposal letter, e.g. `"A"`, `"B"` |
 | `project` | **yes** | See below |
 | `floors` | **yes** | Non-empty array of floors |
+| `site` (or `_site`) | optional | Site data read by `CHK19`: `truck` `{ L, W, R_outer, ref_point, wheelbase, front_overhang, rear_overhang, path_fwd, path_rev, path_out }` (points trace `ref_point`), `sewer_route` `[[x,y],...]`, `sewer_branches` `[[[x,y],...],...]`, `inspection_chambers` `[{ id, cx, cy, s, cover }]` |
 
 ## `project`
 | Field | Required | Meaning |
@@ -44,6 +45,7 @@ Start from [`examples/plan_spec.example.json`](../../../examples/plan_spec.examp
 | `min_fixture_front_m` | `0.60` | CHK09E clear space in front of fixtures |
 | `max_egress_travel_m` | `23.0` | egress reference value |
 | `allowed_wall_thicknesses_m` | `[0.15, 0.20, 0.25, 0.30]` | CHK12D (non-empty list) |
+| `min_flight_width_m` | optional, default `1.12` | CHK18 (half of it must stay clear on a landing a door swings over) |
 
 ## Floor
 | Field | Required | Meaning |
@@ -52,12 +54,12 @@ Start from [`examples/plan_spec.example.json`](../../../examples/plan_spec.examp
 | `ffl_m` | recommended | Finished floor level. Floors are paired bottom-to-top by `ffl_m` for the stacking checks (CHK14A/B); without it, file order is used. |
 | `floor_to_floor_h_m` | needed if the floor has stairs | Used for riser height (CHK12B) |
 | `allowed_envelope_rects` | **yes, non-empty** | Rects where building is allowed (plot minus setbacks, plus legal overhangs). Every wall and column must lie inside their union (CHK14C). |
-| `walls` | **yes, non-empty** | Rects of solid wall. Thickness = the shorter side; must be in `allowed_wall_thicknesses_m`. Leave a gap in the wall where an opening is. |
+| `walls` | **yes, non-empty** | Rects of solid wall. Thickness = the shorter side; must be in `allowed_wall_thicknesses_m`. Leave a gap in the wall where an opening is. Optional `_fire_rating` (e.g. `"2HR"`); once any wall has one, every wall around a stair or 2-hr room must have one (CHK16). |
 | `columns` | optional | `{ id, cx, cy, w, d }` — center + size along X (`w`) and Y (`d`) |
 | `doors` | optional | See Doors |
 | `windows` | optional | Rect + `id`, `tag`, `orientation` (`H`/`V`), `host_type`; optional `roshan_depth_m` |
 | `rolling_shutters` | optional | Same shape as windows |
-| `shafts` | optional | Rect + `id`, `stack_id` (same `stack_id` on consecutive floors must line up within 5 cm) |
+| `shafts` | optional | Rect + `id`, `stack_id` (same `stack_id` on consecutive floors must line up within 5 cm; a stack must continue on every floor above it — CHK15) |
 | `elevator` | optional object | `id`, `shaft_clear` (rect), `cab` (rect), `counterweight` (rect), `lobby_clear` (rect, ≥ 1.50 × 1.50), `door_opening` (rect + `orientation`) |
 | `stairs` | optional | `{ id, total_risers, enclosure_clear: rect, flights: [rect + id, width_m, tread_m], landings: [rect + id] }` |
 | `ramps` | optional | Rect + `id`, `run_axis` (`X`/`Y`), `rise_m`, `clear_width_m`, `top_landing` (rect), `bot_landing` (rect) |

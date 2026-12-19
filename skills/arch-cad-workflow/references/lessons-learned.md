@@ -113,3 +113,27 @@ Every single pitfall below was hit during real AutoCAD 2027 commercial/mixed-use
 ### 21. Arabic Font Glitches in AutoCAD Vector PDF Exports
 - **Symptom:** AutoCAD's built-in vector PDF plotter reverses/disconnects Arabic ligatures in `MText`.
 - **Verified Fix:** Keep CAD drawing labels in crisp `Arial` (`ARCH_EN` / `ARCH_BOLD`) English for guaranteed crisp vector PDFs, while writing all project reports, review notes, and client communications in fluent Arabic.
+
+### 22. Section Note Naming Elements the Cut Never Crosses
+- **Symptom:** `section_note` said cut A-A passed through the rolling shutter, but the cut X never crossed the shutter's X range, and it missed the lift and stair too.
+- **Verified Fix:** Before drafting, check the section X against every element named in the note; when the core is not cut, add a second section through it.
+
+### 23. Stopped Grid Column Under an Executive Office
+- **Symptom:** A GF column could not continue into the FF GM office without breaking its "pure rectangle", and the GF wet stack below had no FF continuation.
+- **Verified Fix:** Bury the column in the wall between the office and a private strip (ante-room + en-suite WC) and place the en-suite over the existing GF stack; merge a neighbouring shop WC into the same stack through the demising wall.
+
+### 24. Truck Path Read From the Wrong Reference Point
+- **Symptom:** A K-turn that worked for the rear-axle midpoint was infeasible when read as the front axle, and the parked truck still overhung the shutter line.
+- **Verified Fix:** Declare `ref_point` and vehicle geometry in the spec; `CHK19` checks the bend radii and that the parked body clears the shutter.
+
+### 25. AutoCAD COM Plot: `PlotType = 4` Before `SetWindowToPlot` Throws `Invalid input`
+- **Symptom:** Setting `$layout.PlotType = 4` (window) before any window exists raised `COMException: Invalid input`.
+- **Verified Fix:** Call `$layout.SetWindowToPlot($ll, $ur)` first, then `$layout.PlotType = 4`, then `$doc.Plot.PlotToFile($pdf)` (with `BACKGROUNDPLOT = 0`).
+
+### 26. Wrapped Note MText Overlapping the Next Note
+- **Symptom:** Sheet notes placed with bottom-left attachment (`7`) grew upwards when they wrapped and overprinted the note above.
+- **Verified Fix:** Use top-left attachment (`1`) for stacked notes and step down by the estimated wrapped line count.
+
+### 27. `GetActiveObject` Missing in PowerShell 7
+- **Symptom:** `[Runtime.InteropServices.Marshal]::GetActiveObject("AutoCAD.Application")` fails in `pwsh` 7 (.NET Core has no such method).
+- **Verified Fix:** Run all AutoCAD COM scripts with Windows PowerShell 5.1 (`powershell.exe`).

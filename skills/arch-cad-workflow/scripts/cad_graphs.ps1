@@ -452,34 +452,20 @@ function Draw-SpecStudyGraphs {
         [double]$MaxGfCoveragePct = 60.0,
         [double]$MaxFfCoveragePct = 70.0
     )
-    $pb = $Spec.project.plot_bounds
-    $plotArea = if ($null -ne $pb) { ([double]$pb.x2 - [double]$pb.x1) * ([double]$pb.y2 - [double]$pb.y1) } else { 1.0 }
-    if ($plotArea -le 0.0) { $plotArea = 1.0 }
-
-    $floors = @($Spec.floors | Sort-Object { if ($null -ne $_.ffl_m) { [double]$_.ffl_m } else { 0.0 } })
-    $gf = $floors[0]
-    $ff = if ($floors.Count -gt 1) { $floors[1] } else { $null }
-
-    function Get-EnvArea($fl) {
-        if ($null -eq $fl) { return 0.0 }
-        $a = 0.0
-        foreach ($r in @($fl.allowed_envelope_rects)) {
-            $a += ([double]$r.x2 - [double]$r.x1) * ([double]$r.y2 - [double]$r.y1)
-        }
-        return $a
-    }
-    $gfArea = Get-EnvArea $gf
-    $ffArea = Get-EnvArea $ff
-    $whArea = 0.0
-    foreach ($r in @($gf.allowed_envelope_rects)) {
-        if ([string]$r.id -match "WAREHOUSE|WH") { $whArea += ([double]$r.x2 - [double]$r.x1) * ([double]$r.y2 - [double]$r.y1) }
-    }
-    $gfFront = [Math]::Max(0.0, $gfArea - $whArea)
-    $openSite = [Math]::Max(0.0, $plotArea - $gfArea)
-    $totBua = $gfArea + $ffArea
-    $far = $totBua / $plotArea
-    $gfPct = 100.0 * $gfArea / $plotArea
-    $ffPct = 100.0 * $ffArea / $plotArea
+    # Use TRUE coordinate-compressed built-up areas (NEVER sums overlapping zoning envelopes!)
+    $m = Get-SpecBuiltAreaMetrics -Spec $Spec
+    $plotArea = $m.PlotArea
+    $gfArea   = $m.GfBuiltArea
+    $ffArea   = $m.UpperTotalArea
+    $whArea   = $m.WarehouseArea
+    $gfFront  = $m.GfFrontArea
+    $openSite = $m.OpenSiteArea
+    $totBua   = $m.TotalBua
+    $far      = $m.Far
+    $gfPct    = $m.GfCoveragePct
+    $ffPct    = $m.FfCoveragePct
+    $floors   = @($Spec.floors | Sort-Object { if ($null -ne $_.ffl_m) { [double]$_.ffl_m } else { 0.0 } })
+    $siteObj  = if ($null -ne $Spec.PSObject.Properties['site'] -and $null -ne $Spec.site) { $Spec.site } elseif ($null -ne $Spec.PSObject.Properties['_site'] -and $null -ne $Spec._site) { $Spec._site } else { $null }
 
     # Grid of 4 crisp framed panels (2x2) with clean gutters
     $gap = 1.4
@@ -592,9 +578,14 @@ function Draw-SpecStudyGraphs {
     Add-Rect      $MS $px1 ($pyBar - 0.55) $px2 ($pyBar + 0.55) "A-TITLE" 0.03 | Out-Null
     Add-Label $MS ($px1 + $wLight * 0.5) $pyBar "LIGHT STUCCO & GLAZING (>= 80% PASS)" 0.20 ($wLight - 0.6) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
 
-    # Measured egress summary directly from plan_spec.json egress_paths
+    # Measured egress & site parking summary directly from plan_spec.json
     $egLines = New-Object System.Collections.Generic.List[string]
     $egLines.Add(("Plot Area: {0:N2} m2 | GF Built: {1:N2} m2 ({2:N1}%) | FF Built: {3:N2} m2 ({4:N1}%)" -f $plotArea, $gfArea, $gfPct, $ffArea, $ffPct))
+    if ($null -ne $siteObj -and $null -ne $siteObj.PSObject.Properties['parking'] -and @($siteObj.parking).Count -gt 0) {
+        $nPk = @($siteObj.parking).Count
+        $nAda = @($siteObj.parking | Where-Object { ($null -ne $_.PSObject.Properties['ada'] -and $_.ada) -or ($null -ne $_.PSObject.Properties['is_ada'] -and $_.is_ada) }).Count
+        $egLines.Add(("On-Site Parking Provided: {0} stalls ({1} ADA) | Open Site: {2:N1} m2 ({3:N1}%)" -f $nPk, $nAda, $openSite, (100.0 * $openSite / $plotArea)))
+    }
     foreach ($fl in $floors) {
         foreach ($ep in @($fl.egress_paths)) {
             $elen = 0.0

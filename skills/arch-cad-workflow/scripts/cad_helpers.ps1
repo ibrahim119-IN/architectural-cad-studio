@@ -676,21 +676,40 @@ function Add-SheetFrameAndTitleBlock {
     Add-Line $MS $c3 $y1 $c3 $yStrip "A-TITLE" | Out-Null
 
     $yMid = ($y1 + $yStrip) * 0.5
-    $thBig = [Math]::Min(0.46, $BannerH * 0.16)
-    $thMed = [Math]::Min(0.32, $BannerH * 0.11)
-    $thSml = [Math]::Min(0.22, $BannerH * 0.08)
+    $thBig = [Math]::Min(0.42, $BannerH * 0.145)
+    $thMed = [Math]::Min(0.30, $BannerH * 0.105)
+    $thSml = [Math]::Min(0.20, $BannerH * 0.072)
 
-    Add-Label $MS ($x1 + 0.5) ($yMid + $thBig * 0.7) $ProjectTitle $thBig ($c1 - $x1 - 1.0) "A-ANNO-TEXT" "ARCH_BOLD" 4 | Out-Null
+    # Dynamically fit ProjectTitle & SheetTitle on ONE clean line so they NEVER wrap over Subtitle / IssuedText!
+    $col1W = [Math]::Max(3.0, ($c1 - $x1) - 1.0)
+    $col2W = [Math]::Max(3.0, ($c2 - $c1) - 0.8)
+    $col3W = [Math]::Max(2.0, ($c3 - $c2) - 0.4)
+    $col4W = [Math]::Max(1.6, ($x2 - $c3) - 0.4)
+
+    $ptEst = [Math]::Max(1, $ProjectTitle.Length) * ($thBig * 0.60)
+    $ptH   = if ($ptEst -gt $col1W) { [Math]::Max(0.18, $thBig * ($col1W / $ptEst)) } else { $thBig }
+    $subEst = [Math]::Max(1, $Subtitle.Length) * ($thSml * 0.56)
+    $subH   = if ($subEst -gt $col1W) { [Math]::Max(0.13, $thSml * ($col1W / $subEst)) } else { $thSml }
+
+    $stBase = $thBig * 0.86
+    $stEst  = [Math]::Max(1, $SheetTitle.Length) * ($stBase * 0.60)
+    $stH    = if ($stEst -gt $col2W) { [Math]::Max(0.17, $stBase * ($col2W / $stEst)) } else { $stBase }
+
+    $yRowTop = $y1 + $BannerH * 0.68
+    $yRowBot = $y1 + $BannerH * 0.28
+
+    Add-Label $MS ($x1 + 0.5) $yRowTop $ProjectTitle $ptH $col1W "A-ANNO-TEXT" "ARCH_BOLD" 4 | Out-Null
     if (-not [string]::IsNullOrWhiteSpace($Subtitle)) {
-        Add-Label $MS ($x1 + 0.5) ($yMid - $thMed * 0.9) $Subtitle $thSml ($c1 - $x1 - 1.0) "A-AREA-IDEN" "ARCH_EN" 4 | Out-Null
+        Add-Label $MS ($x1 + 0.5) $yRowBot $Subtitle $subH $col1W "A-AREA-IDEN" "ARCH_EN" 4 | Out-Null
     }
-    Add-Label $MS (($c1 + $c2) * 0.5) ($yMid + $thMed * 0.5) $SheetTitle ($thBig * 0.88) ($c2 - $c1 - 0.8) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
-    Add-Label $MS (($c1 + $c2) * 0.5) ($yMid - $thMed * 1.0) $IssuedText $thSml ($c2 - $c1 - 0.8) "A-TITLE-SUB" "ARCH_EN" 5 | Out-Null
+    Add-Label $MS (($c1 + $c2) * 0.5) $yRowTop $SheetTitle $stH $col2W "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+    Add-Label $MS (($c1 + $c2) * 0.5) $yRowBot $IssuedText $thSml $col2W "A-TITLE-SUB" "ARCH_EN" 5 | Out-Null
 
-    Add-Label $MS (($c2 + $c3) * 0.5) ($yMid + $thMed * 0.65) "SCALE: $ScaleText" $thSml ($c3 - $c2 - 0.4) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
-    Add-Label $MS (($c2 + $c3) * 0.5) ($yMid - $thMed * 0.65) "DATE: $DateText"   $thSml ($c3 - $c2 - 0.4) "A-TITLE-SUB" "ARCH_EN" 5 | Out-Null
+    Add-Label $MS (($c2 + $c3) * 0.5) $yRowTop "SCALE: $ScaleText" $thSml $col3W "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+    Add-Label $MS (($c2 + $c3) * 0.5) $yRowBot "DATE: $DateText"   $thSml $col3W "A-TITLE-SUB" "ARCH_EN" 5 | Out-Null
 
-    Add-Label $MS (($c3 + $x2) * 0.5) $yMid $SheetNo ($thBig * 1.15) ($x2 - $c3 - 0.4) "A-TAG" "ARCH_BOLD" 5 | Out-Null
+    $snH = [Math]::Min($thBig * 1.05, $col4W / 3.9)
+    Add-Label $MS (($c3 + $x2) * 0.5) $yMid $SheetNo $snH $col4W "A-TAG" "ARCH_BOLD" 5 | Out-Null
 
     return [PSCustomObject]@{
         PlotLL = @([double]($x1 - $outerPad - 0.3), [double]($y1 - $outerPad - 0.3))
@@ -762,9 +781,14 @@ function Plot-WindowPdf {
 
 function Get-SpecOpeningSchedule {
     param($Spec)
-    # Builds unified, de-duplicated Door & Window schedules strictly from plan_spec.json
+    # Builds unified, de-duplicated Door & Window/Shutter schedules strictly from plan_spec.json
     $doorMap = @{}
     $winMap  = @{}
+    $floorOrder = @{}
+    $idx = 0
+    foreach ($fl in @($Spec.floors | Sort-Object { if ($null -ne $_.ffl_m) { [double]$_.ffl_m } else { 0.0 } })) {
+        $floorOrder[[string]$fl.id] = $idx++
+    }
     foreach ($fl in @($Spec.floors)) {
         $fid = [string]$fl.id
         foreach ($d in @($fl.doors)) {
@@ -776,48 +800,326 @@ function Get-SpecOpeningSchedule {
             if (-not $doorMap.ContainsKey($key)) {
                 $desc = if ($null -ne $d.PSObject.Properties['description'] -and -not [string]::IsNullOrWhiteSpace([string]$d.description)) {
                     [string]$d.description
+                } elseif ($tag -match "^FE") {
+                    "1-hr fire-rated steel exit door w/ panic bar"
+                } elseif ($tag -match "^FD") {
+                    "1-hr/2-hr fire-rated steel door w/ closer"
+                } elseif ([string]$d.type -eq "sliding" -or [string]$d.type -eq "gate" -or $tag -match "^G") {
+                    "Motorized sliding steel yard gate (open to sky)"
                 } else {
                     $tp = [string]$d.type
-                    $adaStr = if ($null -ne $d.PSObject.Properties['is_ada'] -and $d.is_ada) { ", ADA" } else { "" }
-                    "$tp door$adaStr"
+                    $adaStr = if ($null -ne $d.PSObject.Properties['is_ada'] -and $d.is_ada) { ", ADA lever & closer" } else { "" }
+                    "$tp architectural door$adaStr"
                 }
                 $doorMap[$key] = [PSCustomObject]@{
                     Tag = $tag; Width = [Math]::Round($w, 2); Height = [Math]::Round($h, 2)
-                    Qty = 0; Floors = (New-Object System.Collections.Generic.HashSet[string]); Desc = $desc
+                    Qty = 0; FloorSet = (New-Object System.Collections.Generic.HashSet[string]); Floors = @(); Desc = $desc
                 }
             }
             $doorMap[$key].Qty++
-            $null = $doorMap[$key].Floors.Add($fid)
+            $null = $doorMap[$key].FloorSet.Add($fid)
         }
-        foreach ($list in @(@($fl.windows), @($fl.rolling_shutters))) {
-            foreach ($o in $list) {
-                if ($null -eq $o) { continue }
-                $w = if ([string]$o.orientation -eq "H") { [double]$o.x2 - [double]$o.x1 } else { [double]$o.y2 - [double]$o.y1 }
-                $h = if ($null -ne $o.PSObject.Properties['height_m'] -and $null -ne $o.height_m) { [double]$o.height_m } else { 1.65 }
-                $sill = if ($null -ne $o.PSObject.Properties['sill_m'] -and $null -ne $o.sill_m) { [double]$o.sill_m } else { 0.95 }
-                $tag = [string]$o.tag
-                $key = "{0}|{1:N2}x{2:N2}" -f $tag, $w, $h
-                if (-not $winMap.ContainsKey($key)) {
-                    $desc = if ($null -ne $o.PSObject.Properties['description'] -and -not [string]::IsNullOrWhiteSpace([string]$o.description)) {
-                        [string]$o.description
-                    } elseif ($null -ne $o.PSObject.Properties['roshan_depth_m'] -and [double]$o.roshan_depth_m -gt 0) {
-                        ("Roshan bay window + mashrabiya, proj. {0:N2}m" -f [double]$o.roshan_depth_m)
-                    } else {
-                        "Thermally broken Low-E DGU"
-                    }
-                    $winMap[$key] = [PSCustomObject]@{
-                        Tag = $tag; Width = [Math]::Round($w, 2); Height = [Math]::Round($h, 2); Sill = [Math]::Round($sill, 2)
-                        Qty = 0; Floors = (New-Object System.Collections.Generic.HashSet[string]); Desc = $desc
-                    }
+        foreach ($o in @($fl.windows)) {
+            if ($null -eq $o) { continue }
+            $w = if ([string]$o.orientation -eq "H") { [double]$o.x2 - [double]$o.x1 } else { [double]$o.y2 - [double]$o.y1 }
+            $tag = [string]$o.tag
+            $isSf = ($tag -match "^SF")
+            $h = if ($null -ne $o.PSObject.Properties['height_m'] -and $null -ne $o.height_m) { [double]$o.height_m } elseif ($isSf) { 3.20 } else { 1.65 }
+            $sill = if ($null -ne $o.PSObject.Properties['sill_m'] -and $null -ne $o.sill_m) { [double]$o.sill_m } elseif ($isSf) { 0.00 } else { 0.95 }
+            $key = "{0}|{1:N2}x{2:N2}" -f $tag, $w, $h
+            if (-not $winMap.ContainsKey($key)) {
+                $desc = if ($null -ne $o.PSObject.Properties['description'] -and -not [string]::IsNullOrWhiteSpace([string]$o.description)) {
+                    [string]$o.description
+                } elseif ($null -ne $o.PSObject.Properties['roshan_depth_m'] -and [double]$o.roshan_depth_m -gt 0) {
+                    ("Roshan bay window + mashrabiya, proj. {0:N2}m" -f [double]$o.roshan_depth_m)
+                } elseif ($isSf) {
+                    "Aluminum storefront glazing, 12mm tempered DGU"
+                } else {
+                    "Thermally broken Low-E DGU"
                 }
-                $winMap[$key].Qty++
-                $null = $winMap[$key].Floors.Add($fid)
+                $winMap[$key] = [PSCustomObject]@{
+                    Tag = $tag; Width = [Math]::Round($w, 2); Height = [Math]::Round($h, 2); Sill = [Math]::Round($sill, 2)
+                    Qty = 0; FloorSet = (New-Object System.Collections.Generic.HashSet[string]); Floors = @(); Desc = $desc
+                }
             }
+            $winMap[$key].Qty++
+            $null = $winMap[$key].FloorSet.Add($fid)
         }
+        foreach ($rs in @($fl.rolling_shutters)) {
+            if ($null -eq $rs) { continue }
+            $w = if ([string]$rs.orientation -eq "V") { [double]$rs.y2 - [double]$rs.y1 } else { [double]$rs.x2 - [double]$rs.x1 }
+            $h = if ($null -ne $rs.PSObject.Properties['height_m'] -and $null -ne $rs.height_m) { [double]$rs.height_m } else { 4.50 }
+            $sill = if ($null -ne $rs.PSObject.Properties['sill_m'] -and $null -ne $rs.sill_m) { [double]$rs.sill_m } else { 0.00 }
+            $tag = [string]$rs.tag
+            $key = "{0}|{1:N2}x{2:N2}" -f $tag, $w, $h
+            if (-not $winMap.ContainsKey($key)) {
+                $desc = if ($null -ne $rs.PSObject.Properties['description'] -and -not [string]::IsNullOrWhiteSpace([string]$rs.description)) {
+                    [string]$rs.description
+                } else {
+                    "Motorized insulated galvanized steel rolling shutter"
+                }
+                $winMap[$key] = [PSCustomObject]@{
+                    Tag = $tag; Width = [Math]::Round($w, 2); Height = [Math]::Round($h, 2); Sill = [Math]::Round($sill, 2)
+                    Qty = 0; FloorSet = (New-Object System.Collections.Generic.HashSet[string]); Floors = @(); Desc = $desc
+                }
+            }
+            $winMap[$key].Qty++
+            $null = $winMap[$key].FloorSet.Add($fid)
+        }
+    }
+    foreach ($item in $doorMap.Values) {
+        $item.Floors = @(@($item.FloorSet) | Sort-Object { if ($floorOrder.ContainsKey($_)) { $floorOrder[$_] } else { 99 } })
+    }
+    foreach ($item in $winMap.Values) {
+        $item.Floors = @(@($item.FloorSet) | Sort-Object { if ($floorOrder.ContainsKey($_)) { $floorOrder[$_] } else { 99 } })
     }
     return [PSCustomObject]@{
         Doors   = @($doorMap.Values | Sort-Object Tag, Width)
         Windows = @($winMap.Values  | Sort-Object Tag, Width)
+    }
+}
+
+function Get-RectUnionArea {
+    param([object[]]$Rects)
+    # Exact 2D union area via coordinate compression (never double-counts overlapping rectangles!)
+    $clean = New-Object System.Collections.ArrayList
+    $rawX = New-Object System.Collections.Generic.List[double]
+    $rawY = New-Object System.Collections.Generic.List[double]
+    foreach ($r in @($Rects)) {
+        if ($null -eq $r) { continue }
+        $x1 = [Math]::Min([double]$r.x1, [double]$r.x2); $x2 = [Math]::Max([double]$r.x1, [double]$r.x2)
+        $y1 = [Math]::Min([double]$r.y1, [double]$r.y2); $y2 = [Math]::Max([double]$r.y1, [double]$r.y2)
+        if (($x2 - $x1) -lt 0.005 -or ($y2 - $y1) -lt 0.005) { continue }
+        $null = $clean.Add([PSCustomObject]@{ x1 = $x1; y1 = $y1; x2 = $x2; y2 = $y2 })
+        $rawX.Add($x1); $rawX.Add($x2); $rawY.Add($y1); $rawY.Add($y2)
+    }
+    if ($clean.Count -eq 0) { return 0.0 }
+    $rawX.Sort(); $rawY.Sort()
+    $xs = New-Object System.Collections.Generic.List[double]
+    foreach ($v in $rawX) { if ($xs.Count -eq 0 -or ($v - $xs[$xs.Count - 1]) -gt 0.002) { $xs.Add($v) } }
+    $ys = New-Object System.Collections.Generic.List[double]
+    foreach ($v in $rawY) { if ($ys.Count -eq 0 -or ($v - $ys[$ys.Count - 1]) -gt 0.002) { $ys.Add($v) } }
+    $area = 0.0
+    for ($i = 0; $i -lt ($xs.Count - 1); $i++) {
+        $mx = ($xs[$i] + $xs[$i + 1]) * 0.5
+        $dx = $xs[$i + 1] - $xs[$i]
+        for ($j = 0; $j -lt ($ys.Count - 1); $j++) {
+            $my = ($ys[$j] + $ys[$j + 1]) * 0.5
+            foreach ($r in $clean) {
+                if ($mx -gt $r.x1 -and $mx -lt $r.x2 -and $my -gt $r.y1 -and $my -lt $r.y2) {
+                    $area += $dx * ($ys[$j + 1] - $ys[$j])
+                    break
+                }
+            }
+        }
+    }
+    return [Math]::Round($area, 2)
+}
+
+function Get-SpecFloorBuiltRects {
+    param($Floor)
+    # Collects TRUE built geometry rects (rooms + walls + shafts + stairs + elevator), NEVER raw zoning envelopes!
+    $rects = New-Object System.Collections.ArrayList
+    if ($null -eq $Floor) { return @() }
+    foreach ($rm in @($Floor.rooms)) {
+        if ($null -eq $rm) { continue }
+        foreach ($rr in @($rm.rects)) { if ($null -ne $rr) { $null = $rects.Add($rr) } }
+    }
+    foreach ($w in @($Floor.walls)) { if ($null -ne $w) { $null = $rects.Add($w) } }
+    foreach ($sh in @($Floor.shafts)) { if ($null -ne $sh) { $null = $rects.Add($sh) } }
+    foreach ($st in @($Floor.stairs)) {
+        if ($null -ne $st -and $null -ne $st.enclosure_clear) { $null = $rects.Add($st.enclosure_clear) }
+    }
+    if ($null -ne $Floor.PSObject.Properties['elevator'] -and $null -ne $Floor.elevator -and $null -ne $Floor.elevator.cab) {
+        $null = $rects.Add($Floor.elevator.cab)
+    }
+    if ($rects.Count -eq 0) {
+        foreach ($env in @($Floor.allowed_envelope_rects)) { if ($null -ne $env) { $null = $rects.Add($env) } }
+    }
+    return $rects.ToArray()
+}
+
+function Get-SpecBuiltAreaMetrics {
+    param($Spec)
+    $pb = $Spec.project.plot_bounds
+    $plotArea = if ($null -ne $pb) { ([double]$pb.x2 - [double]$pb.x1) * ([double]$pb.y2 - [double]$pb.y1) } else { 1.0 }
+    if ($plotArea -le 0.0) { $plotArea = 1.0 }
+
+    $floors = @($Spec.floors | Sort-Object { if ($null -ne $_.ffl_m) { [double]$_.ffl_m } else { 0.0 } })
+    $gfId = if ($null -ne $Spec.project.PSObject.Properties['ground_floor_id']) { [string]$Spec.project.ground_floor_id } else { [string]$floors[0].id }
+
+    $floorMetrics = New-Object System.Collections.ArrayList
+    $gfBuilt = 0.0; $whBuilt = 0.0; $upperBuilt = 0.0; $totBua = 0.0
+
+    foreach ($fl in $floors) {
+        $builtRects = Get-SpecFloorBuiltRects -Floor $fl
+        $fArea = Get-RectUnionArea -Rects $builtRects
+        $netRoomArea = 0.0
+        foreach ($rm in @($fl.rooms)) {
+            foreach ($rr in @($rm.rects)) {
+                $netRoomArea += ([double]$rr.x2 - [double]$rr.x1) * ([double]$rr.y2 - [double]$rr.y1)
+            }
+        }
+        $totBua += $fArea
+        $isGf = ([string]$fl.id -eq $gfId)
+        if ($isGf) {
+            $gfBuilt = $fArea
+            # Compute warehouse portion strictly from built rects inside any WAREHOUSE/WH envelope or room!
+            $whEnvs = @($fl.allowed_envelope_rects | Where-Object { [string]$_.id -match "WAREHOUSE|WH" })
+            $whRects = New-Object System.Collections.ArrayList
+            if ($whEnvs.Count -gt 0) {
+                foreach ($br in $builtRects) {
+                    $bx = ([double]$br.x1 + [double]$br.x2) * 0.5; $by = ([double]$br.y1 + [double]$br.y2) * 0.5
+                    foreach ($we in $whEnvs) {
+                        if ($bx -ge ([double]$we.x1 - 0.1) -and $bx -le ([double]$we.x2 + 0.1) -and $by -ge ([double]$we.y1 - 0.1) -and $by -le ([double]$we.y2 + 0.1)) {
+                            $null = $whRects.Add($br); break
+                        }
+                    }
+                }
+            } else {
+                foreach ($rm in @($fl.rooms)) {
+                    if ([string]$rm.name -match "WAREHOUSE|WH" -or [string]$rm.id -match "WAREHOUSE|WH") {
+                        foreach ($rr in @($rm.rects)) { $null = $whRects.Add($rr) }
+                    }
+                }
+            }
+            $whBuilt = Get-RectUnionArea -Rects ($whRects.ToArray())
+        } else {
+            $upperBuilt += $fArea
+        }
+        $null = $floorMetrics.Add([PSCustomObject]@{
+            FloorId     = [string]$fl.id
+            IsGround    = $isGf
+            BuiltArea   = [Math]::Round($fArea, 2)
+            NetRoomArea = [Math]::Round($netRoomArea, 2)
+            CoveragePct = [Math]::Round((100.0 * $fArea / $plotArea), 1)
+        })
+    }
+    $gfFront = [Math]::Max(0.0, [Math]::Round(($gfBuilt - $whBuilt), 2))
+    $openSite = [Math]::Max(0.0, [Math]::Round(($plotArea - $gfBuilt), 2))
+    $ffFirst = @($floorMetrics | Where-Object { -not $_.IsGround } | Select-Object -First 1)
+    $ffArea  = if ($ffFirst.Count -gt 0) { [double]$ffFirst[0].BuiltArea } else { 0.0 }
+
+    return [PSCustomObject]@{
+        PlotArea       = [Math]::Round($plotArea, 2)
+        GfBuiltArea    = [Math]::Round($gfBuilt, 2)
+        GfFrontArea    = $gfFront
+        WarehouseArea  = [Math]::Round($whBuilt, 2)
+        FfBuiltArea    = [Math]::Round($ffArea, 2)
+        UpperTotalArea = [Math]::Round($upperBuilt, 2)
+        TotalBua       = [Math]::Round($totBua, 2)
+        OpenSiteArea   = $openSite
+        GfCoveragePct  = [Math]::Round((100.0 * $gfBuilt / $plotArea), 1)
+        FfCoveragePct  = [Math]::Round((100.0 * $ffArea / $plotArea), 1)
+        OpenSitePct    = [Math]::Round((100.0 * $openSite / $plotArea), 1)
+        Far            = [Math]::Round(($totBua / $plotArea), 2)
+        Floors         = $floorMetrics.ToArray()
+    }
+}
+
+function Get-SpecSectionSpans {
+    param($Floor, [double]$CutCoord, [string]$CutAxis = "X")
+    # Returns merged [start, end] spans where TRUE built rooms/walls intersect the section cut line!
+    # Prevents drawing cut floor slabs across open maneuvering courtyards or setbacks!
+    $builtRects = Get-SpecFloorBuiltRects -Floor $Floor
+    $rawSpans = New-Object System.Collections.ArrayList
+    foreach ($r in $builtRects) {
+        if ($CutAxis -eq "X") {
+            if ([double]$r.x1 -le ($CutCoord + 0.05) -and [double]$r.x2 -ge ($CutCoord - 0.05)) {
+                $null = $rawSpans.Add([PSCustomObject]@{ a = [Math]::Min([double]$r.y1, [double]$r.y2); b = [Math]::Max([double]$r.y1, [double]$r.y2) })
+            }
+        } else {
+            if ([double]$r.y1 -le ($CutCoord + 0.05) -and [double]$r.y2 -ge ($CutCoord - 0.05)) {
+                $null = $rawSpans.Add([PSCustomObject]@{ a = [Math]::Min([double]$r.x1, [double]$r.x2); b = [Math]::Max([double]$r.x1, [double]$r.x2) })
+            }
+        }
+    }
+    if ($rawSpans.Count -eq 0) { return @() }
+    $sorted = @($rawSpans | Sort-Object a, b)
+    $merged = New-Object System.Collections.ArrayList
+    $curA = [double]$sorted[0].a; $curB = [double]$sorted[0].b
+    for ($i = 1; $i -lt $sorted.Count; $i++) {
+        if ([double]$sorted[$i].a -le ($curB + 0.35)) {
+            if ([double]$sorted[$i].b -gt $curB) { $curB = [double]$sorted[$i].b }
+        } else {
+            $null = $merged.Add([PSCustomObject]@{ a = $curA; b = $curB })
+            $curA = [double]$sorted[$i].a; $curB = [double]$sorted[$i].b
+        }
+    }
+    $null = $merged.Add([PSCustomObject]@{ a = $curA; b = $curB })
+    return $merged.ToArray()
+}
+
+function Get-TankRect {
+    param($Tank)
+    # Normalizes tank geometry across { rect: {x1,y1,x2,y2} }, { x1,y1,x2,y2 }, or { cx,cy,w,d }
+    if ($null -eq $Tank) { return $null }
+    if ($null -ne $Tank.PSObject.Properties['rect'] -and $null -ne $Tank.rect) {
+        $r = $Tank.rect
+        return [PSCustomObject]@{ x1 = [double]$r.x1; y1 = [double]$r.y1; x2 = [double]$r.x2; y2 = [double]$r.y2 }
+    }
+    if ($null -ne $Tank.PSObject.Properties['x1'] -and $null -ne $Tank.PSObject.Properties['x2']) {
+        return [PSCustomObject]@{ x1 = [double]$Tank.x1; y1 = [double]$Tank.y1; x2 = [double]$Tank.x2; y2 = [double]$Tank.y2 }
+    }
+    if ($null -ne $Tank.PSObject.Properties['cx'] -and $null -ne $Tank.PSObject.Properties['w']) {
+        $hw = [double]$Tank.w * 0.5; $hd = [double]$Tank.d * 0.5
+        return [PSCustomObject]@{ x1 = ([double]$Tank.cx - $hw); y1 = ([double]$Tank.cy - $hd); x2 = ([double]$Tank.cx + $hw); y2 = ([double]$Tank.cy + $hd) }
+    }
+    return $null
+}
+
+function Get-SpecStreetSide {
+    param($Spec)
+    # Detects main street side ("S", "N", "W", "E") from project.main_street_side, _site.neighbors, or setbacks
+    if ($null -ne $Spec.project -and $null -ne $Spec.project.PSObject.Properties['main_street_side'] -and -not [string]::IsNullOrWhiteSpace([string]$Spec.project.main_street_side)) {
+        return ([string]$Spec.project.main_street_side).ToUpper().Substring(0, 1)
+    }
+    $siteObj = if ($null -ne $Spec.PSObject.Properties['site']) { $Spec.site } elseif ($null -ne $Spec.PSObject.Properties['_site']) { $Spec._site } else { $null }
+    if ($null -ne $siteObj -and $null -ne $siteObj.PSObject.Properties['neighbors'] -and $null -ne $siteObj.neighbors) {
+        $nKeys = @($siteObj.neighbors.PSObject.Properties.Name | ForEach-Object { $_.ToUpper().Substring(0, 1) })
+        foreach ($cand in @("S", "W", "E", "N")) {
+            if ($nKeys -notcontains $cand) { return $cand }
+        }
+    }
+    if ($null -ne $Spec.project -and $null -ne $Spec.project.PSObject.Properties['front_setback_x'] -and [double]$Spec.project.front_setback_x -gt 0.1) {
+        return "W"
+    }
+    return "S"
+}
+
+function Add-NorthArrow {
+    param($MS, [double]$cx, [double]$cy, [double]$Radius = 0.85, [double]$AzimuthDeg = 0.0)
+    # AzimuthDeg = 0 -> North points straight UP (+Y, 90 deg math); positive clockwise from +Y
+    $angRad = (90.0 - $AzimuthDeg) * [Math]::PI / 180.0
+    $perpRad = $angRad + [Math]::PI / 2.0
+    Add-Circle $MS $cx $cy $Radius "A-TITLE" | Out-Null
+    Add-Circle $MS $cx $cy ($Radius * 0.84) "A-TITLE-SUB" | Out-Null
+    $tipX = $cx + ($Radius * 1.12) * [Math]::Cos($angRad); $tipY = $cy + ($Radius * 1.12) * [Math]::Sin($angRad)
+    $tailX = $cx - ($Radius * 0.84) * [Math]::Cos($angRad); $tailY = $cy - ($Radius * 0.84) * [Math]::Sin($angRad)
+    $sLX = $cx + ($Radius * 0.34) * [Math]::Cos($perpRad); $sLY = $cy + ($Radius * 0.34) * [Math]::Sin($perpRad)
+    $sRX = $cx - ($Radius * 0.34) * [Math]::Cos($perpRad); $sRY = $cy - ($Radius * 0.34) * [Math]::Sin($perpRad)
+    Add-Poly $MS @($tipX, $tipY, $sLX, $sLY, $cx, $cy) "A-TITLE" $true 0.05 | Out-Null
+    Add-Poly $MS @($tipX, $tipY, $sRX, $sRY, $cx, $cy) "A-TITLE" $true 0.02 | Out-Null
+    Add-Line $MS $tailX $tailY $tipX $tipY "A-TITLE" | Out-Null
+    Add-Label $MS ($cx + ($Radius * 1.48) * [Math]::Cos($angRad)) ($cy + ($Radius * 1.48) * [Math]::Sin($angRad)) "N" ($Radius * 0.42) ($Radius * 1.2) "A-SITE-BNDY" "ARCH_BOLD" 5 | Out-Null
+}
+
+function Add-SectionCutLine {
+    param($MS, [double]$x1, [double]$y1, [double]$x2, [double]$y2, [string]$Tag = "A", [double]$LookDir = 1.0)
+    # Draws standard architectural section cut line (dashed heavy line + end circles + look-direction arrows)
+    Add-Line $MS $x1 $y1 $x2 $y2 "A-SITE-BNDY" 1.2 | Out-Null
+    $dx = $x2 - $x1; $dy = $y2 - $y1
+    $len = [Math]::Sqrt($dx * $dx + $dy * $dy)
+    if ($len -lt 0.1) { return }
+    # Perpendicular unit vector for look direction
+    $px = (-$dy / $len) * $LookDir; $py = ($dx / $len) * $LookDir
+    foreach ($pt in @(@($x1, $y1), @($x2, $y2))) {
+        $bx = [double]$pt[0]; $by = [double]$pt[1]
+        Add-Circle $MS $bx $by 0.45 "A-SITE-BNDY" | Out-Null
+        Add-Label  $MS $bx $by $Tag 0.32 1.0 "A-SITE-BNDY" "ARCH_BOLD" 5 | Out-Null
+        # Look arrow perpendicular to cut line
+        $ax = $bx + $px * 0.95; $ay = $by + $py * 0.95
+        Add-Line $MS ($bx + $px * 0.45) ($by + $py * 0.45) $ax $ay "A-SITE-BNDY" | Out-Null
     }
 }
 

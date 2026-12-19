@@ -154,6 +154,49 @@ function Add-ArchDoubleDoorH {
     }
 }
 
+function Add-ArchDoubleDoorV {
+    # Vertical Wall spanning xLeft..xRight, exact wall opening y1..y2
+    # Swing = "LEFT" (-X) or "RIGHT" (+X)
+    param(
+        $MS, [double]$xLeft, [double]$xRight, [double]$y1, [double]$y2,
+        [string]$Swing = "LEFT", [bool]$ShowThreshold = $true, [string]$Tag = ""
+    )
+    $j = 0.05; $lt = 0.045
+    $L = (($y2 - $y1) - 2.0 * $j) * 0.5
+    if ($L -lt 0.30) { return }
+
+    Add-HatchRect $MS $xLeft $y1 $xRight ($y1 + $j) "SOLID" 1.0 0.0 "A-COLS-PATT" | Out-Null
+    Add-Rect      $MS $xLeft $y1 $xRight ($y1 + $j) "A-DOOR" | Out-Null
+    Add-HatchRect $MS $xLeft ($y2 - $j) $xRight $y2 "SOLID" 1.0 0.0 "A-COLS-PATT" | Out-Null
+    Add-Rect      $MS $xLeft ($y2 - $j) $xRight $y2 "A-DOOR" | Out-Null
+
+    if ($ShowThreshold) {
+        Add-Line $MS $xLeft  ($y1 + $j) $xLeft  ($y2 - $j) "A-FURN" | Out-Null
+        Add-Line $MS $xRight ($y1 + $j) $xRight ($y2 - $j) "A-FURN" | Out-Null
+    }
+
+    $hyB = $y1 + $j; $hyT = $y2 - $j
+    if ($Swing -eq "LEFT") {
+        $hx = $xLeft
+        Add-Rect $MS ($hx - $L) $hyB $hx ($hyB + $lt) "A-DOOR" | Out-Null
+        Add-Arc  $MS $hx $hyB $L 90 180 "A-GLAZ" | Out-Null
+        Add-Rect $MS ($hx - $L) ($hyT - $lt) $hx $hyT "A-DOOR" | Out-Null
+        Add-Arc  $MS $hx $hyT $L 180 270 "A-GLAZ" | Out-Null
+    } else {
+        $hx = $xRight
+        Add-Rect $MS $hx $hyB ($hx + $L) ($hyB + $lt) "A-DOOR" | Out-Null
+        Add-Arc  $MS $hx $hyB $L 0 90 "A-GLAZ" | Out-Null
+        Add-Rect $MS $hx ($hyT - $lt) ($hx + $L) $hyT "A-DOOR" | Out-Null
+        Add-Arc  $MS $hx $hyT $L 270 360 "A-GLAZ" | Out-Null
+    }
+
+    if ($Tag -ne "") {
+        $tx = if ($Swing -eq "LEFT") { $xRight + 0.38 } else { $xLeft - 0.38 }
+        $ty = ($y1 + $y2) * 0.5
+        Add-TagBadge $MS $tx $ty $Tag 0.25
+    }
+}
+
 function Add-ArchWindowH {
     # Architectural Aluminum Thermal-Break Window with Jambs, Mullions & Double Low-E Glazing
     param($MS, [double]$x1, [double]$x2, [double]$yBot, [double]$yTop, [string]$Layer = "A-GLAZ")
@@ -209,6 +252,19 @@ function Add-RollingShutterH {
     Add-Rect $MS ($x1 + $g) ($ym - 0.04) ($x2 - $g) ($ym + 0.04) "A-DOOR" | Out-Null
     Add-Line $MS ($x1 + $g) $ym ($x2 - $g) $ym "A-DOOR" | Out-Null
     Add-Rect $MS ($x1 + $g) $yTop ($x2 - $g) ($yTop + 0.22) "A-SITE-SETB" 0 0.5 | Out-Null # Overhead shutter drum dashed
+}
+
+function Add-RollingShutterV {
+    # Vertical Heavy-Duty Rolling Shutter Door with Steel Guide Channels & Slat Profile
+    param($MS, [double]$xLeft, [double]$xRight, [double]$y1, [double]$y2)
+    $g = 0.08; $xm = ($xLeft + $xRight) * 0.5
+    Add-HatchRect $MS $xLeft $y1 $xRight ($y1 + $g) "SOLID" 1.0 0.0 "A-COLS-PATT" | Out-Null
+    Add-Rect      $MS $xLeft $y1 $xRight ($y1 + $g) "A-DOOR" | Out-Null
+    Add-HatchRect $MS $xLeft ($y2 - $g) $xRight $y2 "SOLID" 1.0 0.0 "A-COLS-PATT" | Out-Null
+    Add-Rect      $MS $xLeft ($y2 - $g) $xRight $y2 "A-DOOR" | Out-Null
+    Add-Rect $MS ($xm - 0.04) ($y1 + $g) ($xm + 0.04) ($y2 - $g) "A-DOOR" | Out-Null
+    Add-Line $MS $xm ($y1 + $g) $xm ($y2 - $g) "A-DOOR" | Out-Null
+    Add-Rect $MS $xRight ($y1 + $g) ($xRight + 0.22) ($y2 - $g) "A-SITE-SETB" 0 0.5 | Out-Null
 }
 
 # ==============================================================================

@@ -158,3 +158,16 @@ Every single pitfall below was hit during real AutoCAD 2027 commercial/mixed-use
 - **Symptom:** Adjacent elevations (`+0.00` street and `+0.15` GF FFL) overprinted each other; Section A-A rendered the staircase as a blank white rectangle; horizontal bar labels on Sheet A-301 overflowed past the chart frame into the titleblock; right-sidebar notes clipped outside the sheet border.
 - **Verified Fix:** Use `Add-LevelTagStack` (automatic vertical staggering with cranked leaders), `Draw-SpecSection` (renders real stepped flights, mid-landing, footings, and grade hatch), `Draw-SpecStudyGraphs` (reserves fixed right-side label margin inside each panel), `Add-WrappedNotesColumn` (Top-Left attachment `1` with overflow check), and enforce `CHK22` + the mandatory visual scorecard in `client-clean-delivery`.
 
+### 33. PowerShell 5.1 `[PSCustomObject]@{ key = @($genericList) }` Crash (`Argument types do not match`)
+- **Symptom:** Wrapping a `System.Collections.Generic.List[object]` with `@($list)` inside a `[PSCustomObject]@{ ... }` literal passes AST parsing cleanly yet crashes at runtime in Windows PowerShell 5.1 with `Argument types do not match`.
+- **Verified Fix:** Always convert `List[T]` via `$list.ToArray()` when embedding it in `[PSCustomObject]@{ ... }`, and back every rendering script with both runtime unit tests and live AutoCAD smoke tests.
+
+### 34. Summing `allowed_envelope_rects` Causes `> 100%` Coverage & Phantom Slabs Across Open Yards
+- **Symptom:** Zoning envelopes (`BUILDABLE` covering the whole site behind the front setback PLUS `GF_WAREHOUSE` nested inside it) overlap by design. Summing their areas directly produced `109.7%` GF coverage and `0.0%` open site on A-301, while drawing cut slabs across `allowed_envelope_rects` put a continuous concrete slab across an open maneuvering courtyard in Section A-A.
+- **Verified Fix:** Compute built areas and section slab spans strictly from true built geometry (`rooms[] + walls[] + shafts[] + cores[]`) using 2D coordinate compression (`Get-SpecBuiltAreaMetrics` and `Get-SpecSectionSpans`).
+
+### 35. ESM `pdf-lib` Missing Next to `merge_pdfs.mjs` on Fresh Machines
+- **Symptom:** Running `node merge_pdfs.mjs` inside a plugin folder that does not commit `node_modules/` throws `ERR_MODULE_NOT_FOUND: Cannot find package 'pdf-lib'`.
+- **Verified Fix:** Ship `scripts/package.json`, support `ARCH_PDFLIB_DIR` and a persistent user cache (`%LOCALAPPDATA%\arch-cad-studio\pdfmerge`) in `merge_pdfs.mjs`, and auto-provision `pdf-lib` once inside `Export-SheetPackage.ps1`.
+
+

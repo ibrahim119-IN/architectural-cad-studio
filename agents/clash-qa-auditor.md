@@ -20,11 +20,12 @@ You are the **Red-Team Clash & Quality Assurance Auditor** inside `arch-cad-stud
      -ReportPath "<project>/validation_report.json"
    ```
    The process exit code is the gate: `0` = PASS, `1` = FAIL. If you cannot execute commands on this platform, give the user this exact command, ask them to run it and paste the output, and do NOT continue until they do. Never claim a PASS you did not see.
-   *(Automatically executes core invariants `CHK01–CHK14` PLUS every active custom validator `extensions/validators/CHK*.ps1`!)*
+   *(Automatically executes core invariants `CHK00–CHK14` PLUS every active custom validator `extensions/validators/CHK*.ps1` including `CHK15–CHK22`!)*
 4. **HARD ABORT** drafting unless the exit code is `0` and stdout confirms `ARCH CLASH VALIDATION RESULT: PASS | ERRORS=0`. If any error occurs, report the exact `check_id`, floor, entity IDs, and coordinate fix needed.
+5. Verify drafting uses `scripts/Render-ArchPlan.ps1` (`-IncludeCompanionSheets`) and PDF packaging uses `scripts/Export-SheetPackage.ps1` (`-ExportAuditTiles`) rather than an ad-hoc hand-written drawing script.
 
 ### Gate 1 — 100% Overlapping 1:20 Visual Tile Audit
-After CAD drafting, verify that overlapping high-resolution zoom tiles (1:20–1:30) covering 100% of every floor PLUS full A1 sheet, Elevation, Section A-A, Design Study Graphs, and Schedules are exported and inspected with whatever file/image viewing capability your platform provides (open each tile or PDF page and look at it; never assume):
+After CAD drafting, verify that overlapping high-resolution zoom tiles (1:20–1:30) exported via `Export-SheetPackage.ps1 -ExportAuditTiles` covering 100% of every floor PLUS every full sheet (`A-101`, `A-102`, `A-201`, `A-301`, `A-401`) are inspected with whatever file/image viewing capability your platform provides (open each tile or PDF page and look at it; never assume):
 - Zero text, dimension, or door-tag overlaps
 - Seamless L/T/X merged walls (zero hairline seam cracks)
 - 3D-consistent stair `UP`/`DN` arrows + 45° cut lines + solid `15–20 cm` central fire spine wall (no open stairwell)

@@ -299,151 +299,243 @@ function Draw-SpecElevation {
         [double]$WarehouseClearH = 6.00
     )
     $pb = $Spec.project.plot_bounds
-    $plotX1 = if ($null -ne $pb) { [double]$pb.x1 } else { 0.0 }
-    $plotX2 = if ($null -ne $pb) { [double]$pb.x2 } else { 24.0 }
-    $plotW  = $plotX2 - $plotX1
+    $siteObj = if ($null -ne $Spec.PSObject.Properties['site'] -and $null -ne $Spec.site) { $Spec.site } elseif ($null -ne $Spec.PSObject.Properties['_site'] -and $null -ne $Spec._site) { $Spec._site } else { $null }
+    $streetSide = Get-SpecStreetSide -Spec $Spec
+    $useYFront = ($streetSide -eq "W" -or $streetSide -eq "E")
+
+    $frontMin = if ($useYFront) { if ($null -ne $pb) { [double]$pb.y1 } else { 0.0 } } else { if ($null -ne $pb) { [double]$pb.x1 } else { 0.0 } }
+    $frontMax = if ($useYFront) { if ($null -ne $pb) { [double]$pb.y2 } else { 24.0 } } else { if ($null -ne $pb) { [double]$pb.x2 } else { 24.0 } }
+    $plotW    = $frontMax - $frontMin
 
     $floors = @($Spec.floors | Sort-Object { if ($null -ne $_.ffl_m) { [double]$_.ffl_m } else { 0.0 } })
     $gf = $floors[0]
-    $ff = if ($floors.Count -gt 1) { $floors[1] } else { $null }
+    $topFl = $floors[$floors.Count - 1]
+
     $gfFfl = if ($null -ne $gf.PSObject.Properties['ffl_m']) { [double]$gf.ffl_m } else { 0.30 }
     $gfH   = if ($null -ne $gf.PSObject.Properties['floor_to_floor_h_m']) { [double]$gf.floor_to_floor_h_m } else { 4.20 }
-    $ffFfl = if ($null -ne $ff -and $null -ne $ff.PSObject.Properties['ffl_m']) { [double]$ff.ffl_m } else { $gfFfl + $gfH }
-    $ffH   = if ($null -ne $ff -and $null -ne $ff.PSObject.Properties['floor_to_floor_h_m']) { [double]$ff.floor_to_floor_h_m } else { 4.00 }
-    $roofZ = $ffFfl + $ffH
-    $paraZ = $roofZ + $ParapetH
+    $topFfl = if ($null -ne $topFl.PSObject.Properties['ffl_m']) { [double]$topFl.ffl_m } else { $gfFfl }
+    $topH   = if ($null -ne $topFl.PSObject.Properties['floor_to_floor_h_m']) { [double]$topFl.floor_to_floor_h_m } else { 4.00 }
+    $roofZ  = $topFfl + $topH
+    $paraZ  = $roofZ + $ParapetH
 
-    function EX([double]$x) { return $OriginX + ($x - $plotX1) }
+    if ($null -ne $siteObj -and $null -ne $siteObj.PSObject.Properties['levels'] -and $null -ne $siteObj.levels) {
+        if ($null -ne $siteObj.levels.PSObject.Properties['wh_clear'] -and $null -ne $siteObj.levels.wh_clear) { $WarehouseClearH = [double]$siteObj.levels.wh_clear }
+        if ($null -ne $siteObj.levels.PSObject.Properties['parapet'] -and $null -ne $siteObj.levels.parapet) { $paraZ = [double]$siteObj.levels.parapet }
+    }
+
+    function EX([double]$u) { return $OriginX + ($u - $frontMin) }
     function EY([double]$z) { return $OriginY + $z }
 
     # Ground line & solid earth poché band
-    Add-Line      $MS (EX ($plotX1 - 2.0)) (EY 0.0) (EX ($plotX2 + 2.0)) (EY 0.0) "A-SECT-CUT" | Out-Null
-    Add-HatchRect $MS (EX ($plotX1 - 2.0)) (EY -0.24) (EX ($plotX2 + 2.0)) (EY 0.0) "SOLID" 1.0 0.0 "A-SECT-FILL" | Out-Null
+    Add-Line      $MS (EX ($frontMin - 2.0)) (EY 0.0) (EX ($frontMax + 2.0)) (EY 0.0) "A-SECT-CUT" | Out-Null
+    Add-HatchRect $MS (EX ($frontMin - 2.0)) (EY -0.24) (EX ($frontMax + 2.0)) (EY 0.0) "SOLID" 1.0 0.0 "A-SECT-FILL" | Out-Null
 
-    # Determine front building span (min..max X of front-block GF walls excluding perimeter fence/driveway)
-    $setbackY = if ($null -ne $Spec.project.PSObject.Properties['front_setback_y']) { [double]$Spec.project.front_setback_y } else { 6.0 }
-    $frontWalls = @($gf.walls | Where-Object { [double]$_.y1 -le ($setbackY + 4.0) -and [double]$_.y2 -ge ($setbackY - 0.5) })
-    $bX1 = $plotX1; $bX2 = $plotX2
-    if ($frontWalls.Count -gt 0) {
-        $bX1 = ($frontWalls | Measure-Object -Property x1 -Minimum).Minimum
-        $bX2 = ($frontWalls | Measure-Object -Property x2 -Maximum).Maximum
+    # Determine front setback & front building span along elevation axis (U = X for S/N street, Y for W/E street)
+    $setbackDepth = if ($useYFront) {
+        if ($null -ne $Spec.project.PSObject.Properties['front_setback_x']) { [double]$Spec.project.front_setback_x } else { 6.0 }
+    } else {
+        if ($null -ne $Spec.project.PSObject.Properties['front_setback_y']) { [double]$Spec.project.front_setback_y } else { 6.0 }
     }
-    # Check if driveway sits on right or left side
+
+    $bU1 = $frontMin; $bU2 = $frontMax
+    $frontWalls = if ($useYFront) {
+        @($gf.walls | Where-Object { [double]$_.x1 -le ($setbackDepth + 4.0) -and [double]$_.x2 -ge ($setbackDepth - 0.5) })
+    } else {
+        @($gf.walls | Where-Object { [double]$_.y1 -le ($setbackDepth + 4.0) -and [double]$_.y2 -ge ($setbackDepth - 0.5) })
+    }
+    if ($frontWalls.Count -gt 0) {
+        if ($useYFront) {
+            $bU1 = ($frontWalls | Measure-Object -Property y1 -Minimum).Minimum
+            $bU2 = ($frontWalls | Measure-Object -Property y2 -Maximum).Maximum
+        } else {
+            $bU1 = ($frontWalls | Measure-Object -Property x1 -Minimum).Minimum
+            $bU2 = ($frontWalls | Measure-Object -Property x2 -Maximum).Maximum
+        }
+    }
     $drv = @($gf.driveways)[0]
     if ($null -ne $drv) {
-        if ([double]$drv.x1 -gt (($plotX1 + $plotX2) * 0.5)) { $bX2 = [Math]::Min($bX2, [double]$drv.x1) }
-        elseif ([double]$drv.x2 -lt (($plotX1 + $plotX2) * 0.5)) { $bX1 = [Math]::Max($bX1, [double]$drv.x2) }
+        $dU1 = if ($useYFront) { [double]$drv.y1 } else { [double]$drv.x1 }
+        $dU2 = if ($useYFront) { [double]$drv.y2 } else { [double]$drv.x2 }
+        if ($dU1 -gt (($frontMin + $frontMax) * 0.5)) { $bU2 = [Math]::Min($bU2, $dU1) }
+        elseif ($dU2 -lt (($frontMin + $frontMax) * 0.5)) { $bU1 = [Math]::Max($bU1, $dU2) }
     }
 
-    # 1. Plinth & Base (Dark Basalt Cladding <= 20% of facade with stone coursing joints)
-    Add-Rect $MS (EX $bX1) (EY 0.0) (EX $bX2) (EY $gfFfl) "A-ELEV-BASE" 0.04 | Out-Null
-    Add-Rect $MS (EX $bX1) (EY $gfFfl) (EX $bX2) (EY $ffFfl) "A-ELEV-BASE" 0.05 | Out-Null
+    # 1. Ground Floor Base (Plinth + Dark Basalt Cladding <= 20% with coursing joints)
+    $gfTopZ = $gfFfl + $gfH
+    Add-Rect $MS (EX $bU1) (EY 0.0)    (EX $bU2) (EY $gfFfl)  "A-ELEV-BASE" 0.04 | Out-Null
+    Add-Rect $MS (EX $bU1) (EY $gfFfl) (EX $bU2) (EY $gfTopZ) "A-ELEV-BASE" 0.05 | Out-Null
 
-    # Draw vertical basalt piers at GF front columns with horizontal stone coursing
-    $frontCols = @($gf.columns | Where-Object { [double]$_.cy -le ($setbackY + 2.5) -and [double]$_.cx -ge ($bX1 - 0.5) -and [double]$_.cx -le ($bX2 + 0.5) } | Sort-Object cx)
+    # Structural column basalt piers & bottom elevation grid bubbles
+    $gridCoords = New-Object System.Collections.Generic.List[double]
+    $frontCols = if ($useYFront) {
+        @($gf.columns | Where-Object { [double]$_.cx -le ($setbackDepth + 2.5) } | Sort-Object cy)
+    } else {
+        @($gf.columns | Where-Object { [double]$_.cy -le ($setbackDepth + 2.5) } | Sort-Object cx)
+    }
     foreach ($fc in $frontCols) {
-        $pw = [Math]::Max(0.40, [double]$fc.w)
-        $px1 = [Math]::Max($bX1, [double]$fc.cx - $pw * 0.5)
-        $px2 = [Math]::Min($bX2, [double]$fc.cx + $pw * 0.5)
-        Add-Rect $MS (EX $px1) (EY $gfFfl) (EX $px2) (EY $ffFfl) "A-ELEV-BASE" 0.04 | Out-Null
-        for ($jy = $gfFfl + 0.50; $jy -lt ($ffFfl - 0.15); $jy += 0.50) {
-            Add-Line $MS (EX $px1) (EY $jy) (EX $px2) (EY $jy) "A-FURN" | Out-Null
-        }
-    }
-
-    # Unified recessed signage fascia band at top of GF
-    $signBot = $ffFfl - 0.95; $signTop = $ffFfl - 0.15
-    Add-Line $MS (EX $bX1) (EY $signBot) (EX $bX2) (EY $signBot) "A-ELEV-BASE" | Out-Null
-    Add-Line $MS (EX $bX1) (EY $signTop) (EX $bX2) (EY $signTop) "A-SECT-CUT" | Out-Null
-
-    # Draw GF front windows/storefronts & front doors
-    foreach ($w in @($gf.windows)) {
-        if ([string]$w.orientation -ne "H" -or [double]$w.y1 -gt ($setbackY + 3.0)) { continue }
-        $sill = if ($null -ne $w.PSObject.Properties['sill_m']) { [double]$w.sill_m } else { 0.10 }
-        $wh   = if ($null -ne $w.PSObject.Properties['height_m']) { [double]$w.height_m } else { [Math]::Min(3.10, $signBot - $gfFfl - $sill) }
-        $wx1 = [double]$w.x1; $wx2 = [double]$w.x2; $wMid = ($wx1 + $wx2) * 0.5
-        Add-Rect $MS (EX $wx1) (EY ($gfFfl + $sill)) (EX $wx2) (EY ($gfFfl + $sill + $wh)) "A-GLAZ" 0.02 | Out-Null
-        Add-Line $MS (EX $wx1) (EY ($gfFfl + $sill + $wh * 0.76)) (EX $wx2) (EY ($gfFfl + $sill + $wh * 0.76)) "A-GLAZ" | Out-Null
-        Add-Line $MS (EX $wMid) (EY ($gfFfl + $sill)) (EX $wMid) (EY ($gfFfl + $sill + $wh)) "A-GLAZ" | Out-Null
-    }
-    foreach ($d in @($gf.doors)) {
-        if ([string]$d.orientation -ne "H" -or [double]$d.y1 -gt ($setbackY + 3.5)) { continue }
-        if ([string]$d.host_type -eq "gate") { continue }
-        $dh = if ($null -ne $d.PSObject.Properties['height_m']) { [double]$d.height_m } else { 2.40 }
-        $dx1 = [double]$d.x1; $dx2 = [double]$d.x2; $dm = ($dx1 + $dx2) * 0.5
-        Add-Rect $MS (EX $dx1) (EY $gfFfl) (EX $dx2) (EY ($gfFfl + $dh)) "A-DOOR" 0.03 | Out-Null
-        if ([string]$d.type -eq "double" -or ($dx2 - $dx1) -ge 1.50) {
-            Add-Line $MS (EX $dm) (EY $gfFfl) (EX $dm) (EY ($gfFfl + $dh)) "A-DOOR" | Out-Null
-        }
-        # Transom glass above entry door up to signage band
-        if (($gfFfl + $dh) -lt ($signBot - 0.15)) {
-            Add-Rect $MS (EX $dx1) (EY ($gfFfl + $dh)) (EX $dx2) (EY $signBot) "A-GLAZ" | Out-Null
-        }
-    }
-
-    # Sliding gate & background warehouse silhouette over driveway bay (if present)
-    if ($null -ne $drv) {
-        $gx1 = [double]$drv.x1; $gx2 = [double]$drv.x2; $gMid = ($gx1 + $gx2) * 0.5
-        $gateH = 3.00
-        # Background warehouse silhouette behind open-to-sky driveway (hairline width=0!)
-        $whEaveZ = $gfFfl + $WarehouseClearH
-        Add-Rect $MS (EX $gx1) (EY $gateH) (EX $gx2) (EY ($whEaveZ + 0.85)) "A-SECT-BEYD" 0 0.6 | Out-Null
-        Add-Line $MS (EX $gx1) (EY $whEaveZ) (EX $gx2) (EY $whEaveZ) "A-SECT-BEYD" 0.6 | Out-Null
-        Add-Label $MS (EX $gMid) (EY ($whEaveZ - 0.6)) "WAREHOUSE BEYOND" 0.17 ([Math]::Max(2.0, $gx2 - $gx1 - 0.4)) "A-SECT-BEYD" "ARCH_EN" 5 | Out-Null
-        # Sliding gate slats (vertical bars, open to sky, zero top beam!)
-        Add-Rect $MS (EX ($gx1 + 0.05)) (EY 0.0) (EX ($gx2 - 0.05)) (EY $gateH) "A-DOOR" 0.03 | Out-Null
-        for ($bar = $gx1 + 0.35; $bar -lt ($gx2 - 0.25); $bar += 0.30) {
-            Add-Line $MS (EX $bar) (EY 0.12) (EX $bar) (EY ($gateH - 0.12)) "A-FURN" | Out-Null
-        }
-        Add-Label $MS (EX $gMid) (EY ($gateH + 0.32)) ("SLIDING GATE (H={0:N2}m)" -f $gateH) 0.17 ([Math]::Max(2.2, $gx2 - $gx1)) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
-    }
-
-    # 2. Upper Floor Body (Warm Ivory Stucco >= 80%) + Parapet Crown + Detailed Mashrabiya Roshans
-    if ($null -ne $ff) {
-        $ffBnd = Get-SpecFloorBounds -Floor $ff
-        $fx1 = $ffBnd.x1; $fx2 = $ffBnd.x2
-        Add-Rect $MS (EX $fx1) (EY $ffFfl) (EX $fx2) (EY $paraZ) "A-ELEV-BODY" 0.05 | Out-Null
-        # Roof cornice coping & parapet horizontal band
-        Add-Rect $MS (EX ($fx1 - 0.15)) (EY $paraZ) (EX ($fx2 + 0.15)) (EY ($paraZ + 0.22)) "A-ELEV-BODY" 0.04 | Out-Null
-        Add-Line $MS (EX $fx1) (EY $roofZ) (EX $fx2) (EY $roofZ) "A-TITLE-SUB" | Out-Null
-        Add-Line $MS (EX $fx1) (EY ($paraZ - 0.35)) (EX $fx2) (EY ($paraZ - 0.35)) "A-ELEV-ROSH" | Out-Null
-
-        # Render EVERY front-facing FF window/Roshan using detailed Add-RoshanBay!
-        $ffFrontY = $ffBnd.y1
-        foreach ($fw in @($ff.windows)) {
-            if ([string]$fw.orientation -ne "H") { continue }
-            if ([double]$fw.y1 -gt ($ffFrontY + 3.0)) { continue }
-            $rw = [double]$fw.x2 - [double]$fw.x1
-            $rh = if ($null -ne $fw.PSObject.Properties['height_m']) { [double]$fw.height_m } else { 2.35 }
-            $rsill = if ($null -ne $fw.PSObject.Properties['sill_m']) { [double]$fw.sill_m } else { 0.95 }
-            $rdep = if ($null -ne $fw.PSObject.Properties['roshan_depth_m']) { [double]$fw.roshan_depth_m } else { 0.0 }
-            if ($rdep -gt 0.05 -or [string]$fw.tag -match "^R") {
-                Add-RoshanBay $MS (EX ([double]$fw.x1)) (EY ($ffFfl + $rsill)) $rw $rh
-            } else {
-                Add-Rect $MS (EX ([double]$fw.x1)) (EY ($ffFfl + $rsill)) (EX ([double]$fw.x2)) (EY ($ffFfl + $rsill + $rh)) "A-GLAZ" 0.03 | Out-Null
-                Add-Line $MS (EX (([double]$fw.x1 + [double]$fw.x2) * 0.5)) (EY ($ffFfl + $rsill)) (EX (([double]$fw.x1 + [double]$fw.x2) * 0.5)) (EY ($ffFfl + $rsill + $rh)) "A-GLAZ" | Out-Null
+        $uPos = if ($useYFront) { [double]$fc.cy } else { [double]$fc.cx }
+        if (-not ($gridCoords | Where-Object { [Math]::Abs($_ - $uPos) -lt 0.15 })) { $gridCoords.Add($uPos) }
+        if ($uPos -ge ($bU1 - 0.5) -and $uPos -le ($bU2 + 0.5)) {
+            $pw = [Math]::Max(0.40, $(if ($useYFront) { [double]$fc.d } else { [double]$fc.w }))
+            $pu1 = [Math]::Max($bU1, $uPos - $pw * 0.5); $pu2 = [Math]::Min($bU2, $uPos + $pw * 0.5)
+            Add-Rect $MS (EX $pu1) (EY $gfFfl) (EX $pu2) (EY $gfTopZ) "A-ELEV-BASE" 0.04 | Out-Null
+            for ($jy = $gfFfl + 0.50; $jy -lt ($gfTopZ - 0.15); $jy += 0.50) {
+                Add-Line $MS (EX $pu1) (EY $jy) (EX $pu2) (EY $jy) "A-FURN" | Out-Null
             }
         }
     }
 
-    # Non-overlapping datum level stack on right side!
-    $lvlList = @(
-        [PSCustomObject]@{ Z = 0.0;    Note = "STREET" },
-        [PSCustomObject]@{ Z = $gfFfl; Note = "GF FFL" },
-        [PSCustomObject]@{ Z = $ffFfl; Note = "FF FFL" },
-        [PSCustomObject]@{ Z = $roofZ; Note = "ROOF" },
-        [PSCustomObject]@{ Z = $paraZ; Note = "PARAPET" }
-    )
-    Add-LevelTagStack $MS (EX ($plotX2 + 0.8)) $OriginY $lvlList $true 0.68
+    # Unified regulated signage fascia band at top of GF
+    $signBot = $gfTopZ - 0.95; $signTop = $gfTopZ - 0.15
+    Add-Line $MS (EX $bU1) (EY $signBot) (EX $bU2) (EY $signBot) "A-ELEV-BASE" | Out-Null
+    Add-Line $MS (EX $bU1) (EY $signTop) (EX $bU2) (EY $signTop) "A-SECT-CUT" | Out-Null
 
-    # Material callouts on left side (well clear of building)
-    Add-Label $MS (EX ($plotX1 - 3.6)) (EY (($gfFfl + $ffFfl) * 0.5)) "BASALT STONE BASE\P(<= 20% FACADE)" 0.20 3.8 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
-    Add-Label $MS (EX ($plotX1 - 3.6)) (EY (($ffFfl + $roofZ) * 0.5)) "WARM IVORY STUCCO\P(>= 80% BODY)" 0.20 3.8 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
-    Add-Label $MS (EX (($plotX1 + $plotX2) * 0.5)) (EY ($paraZ + 1.35)) $Title 0.44 ($plotW + 4.0) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+    # GF front storefronts/windows + shop signage boxes
+    $frontOri = if ($useYFront) { "V" } else { "H" }
+    $shopIdx = 1
+    foreach ($w in @($gf.windows)) {
+        if ([string]$w.orientation -ne $frontOri) { continue }
+        $depthCoord = if ($useYFront) { [double]$w.x1 } else { [double]$w.y1 }
+        if ($depthCoord -gt ($setbackDepth + 3.0)) { continue }
+        $u1 = if ($useYFront) { [double]$w.y1 } else { [double]$w.x1 }
+        $u2 = if ($useYFront) { [double]$w.y2 } else { [double]$w.x2 }
+        $uMid = ($u1 + $u2) * 0.5
+        $isSf = ([string]$w.tag -match "^SF")
+        $sill = if ($null -ne $w.PSObject.Properties['sill_m'] -and $null -ne $w.sill_m) { [double]$w.sill_m } elseif ($isSf) { 0.05 } else { 0.85 }
+        $wh   = if ($null -ne $w.PSObject.Properties['height_m'] -and $null -ne $w.height_m) { [double]$w.height_m } else { [Math]::Min(3.05, $signBot - $gfFfl - $sill) }
+        Add-Rect $MS (EX $u1) (EY ($gfFfl + $sill)) (EX $u2) (EY ($gfFfl + $sill + $wh)) "A-GLAZ" 0.02 | Out-Null
+        Add-Line $MS (EX $u1) (EY ($gfFfl + $sill + $wh * 0.76)) (EX $u2) (EY ($gfFfl + $sill + $wh * 0.76)) "A-GLAZ" | Out-Null
+        Add-Line $MS (EX $uMid) (EY ($gfFfl + $sill)) (EX $uMid) (EY ($gfFfl + $sill + $wh)) "A-GLAZ" | Out-Null
+        if (($u2 - $u1) -ge 1.8) {
+            Add-Rect  $MS (EX ($u1 + 0.15)) (EY ($signBot + 0.08)) (EX ($u2 - 0.15)) (EY ($signTop - 0.08)) "A-ELEV-SIGN" 0.02 | Out-Null
+            Add-Label $MS (EX $uMid) (EY (($signBot + $signTop) * 0.5)) ("SHOP 0$shopIdx SIGNAGE") 0.19 ([Math]::Max(1.8, ($u2 - $u1) - 0.4)) "A-ELEV-SIGN" "ARCH_BOLD" 5 | Out-Null
+            $shopIdx++
+        }
+    }
+    foreach ($d in @($gf.doors)) {
+        if ([string]$d.orientation -ne $frontOri -or [string]$d.host_type -eq "gate" -or [string]$d.type -eq "sliding") { continue }
+        $depthCoord = if ($useYFront) { [double]$d.x1 } else { [double]$d.y1 }
+        if ($depthCoord -gt ($setbackDepth + 3.5)) { continue }
+        $u1 = if ($useYFront) { [double]$d.y1 } else { [double]$d.x1 }
+        $u2 = if ($useYFront) { [double]$d.y2 } else { [double]$d.x2 }
+        $um = ($u1 + $u2) * 0.5
+        $dh = if ($null -ne $d.PSObject.Properties['height_m'] -and $null -ne $d.height_m) { [double]$d.height_m } else { 2.40 }
+        Add-Rect $MS (EX $u1) (EY $gfFfl) (EX $u2) (EY ($gfFfl + $dh)) "A-DOOR" 0.03 | Out-Null
+        if ([string]$d.type -eq "double" -or ($u2 - $u1) -ge 1.50) {
+            Add-Line $MS (EX $um) (EY $gfFfl) (EX $um) (EY ($gfFfl + $dh)) "A-DOOR" | Out-Null
+        }
+        if (($gfFfl + $dh) -lt ($signBot - 0.15)) {
+            Add-Rect $MS (EX $u1) (EY ($gfFfl + $dh)) (EX $u2) (EY $signBot) "A-GLAZ" | Out-Null
+        }
+    }
+
+    # Open-to-sky driveway sliding gate + background warehouse silhouette (if driveway exists)
+    if ($null -ne $drv) {
+        $gu1 = if ($useYFront) { [double]$drv.y1 } else { [double]$drv.x1 }
+        $gu2 = if ($useYFront) { [double]$drv.y2 } else { [double]$drv.x2 }
+        $gMid = ($gu1 + $gu2) * 0.5
+        $gateH = 3.00
+        $whEaveZ = $gfFfl + $WarehouseClearH
+        Add-Rect $MS (EX $gu1) (EY $gateH) (EX $gu2) (EY ($whEaveZ + 0.85)) "A-SECT-BEYD" 0 0.6 | Out-Null
+        Add-Line $MS (EX $gu1) (EY $whEaveZ) (EX $gu2) (EY $whEaveZ) "A-SECT-BEYD" 0.6 | Out-Null
+        Add-Label $MS (EX $gMid) (EY ($whEaveZ - 0.65)) "WAREHOUSE BEYOND" 0.16 ([Math]::Max(2.0, $gu2 - $gu1 - 0.4)) "A-SECT-BEYD" "ARCH_EN" 5 | Out-Null
+        Add-Rect $MS (EX ($gu1 + 0.05)) (EY 0.0) (EX ($gu2 - 0.05)) (EY $gateH) "A-DOOR" 0.03 | Out-Null
+        for ($bar = $gu1 + 0.35; $bar -lt ($gu2 - 0.25); $bar += 0.30) {
+            Add-Line $MS (EX $bar) (EY 0.12) (EX $bar) (EY ($gateH - 0.12)) "A-FURN" | Out-Null
+        }
+        Add-Label $MS (EX $gMid) (EY ($gateH + 0.32)) ("SLIDING GATE (H={0:N2}m)" -f $gateH) 0.16 ([Math]::Max(2.2, $gu2 - $gu1)) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+    }
+
+    # 2. Dynamic Upper Floors (1..N upper storeys -> Warm Ivory Stucco + Detailed Roshans + Parapet Crown!)
+    $topSpanU1 = $bU1; $topSpanU2 = $bU2
+    for ($fi = 1; $fi -lt $floors.Count; $fi++) {
+        $uf = $floors[$fi]
+        $isTop = ($fi -eq ($floors.Count - 1))
+        $uFfl = if ($null -ne $uf.PSObject.Properties['ffl_m']) { [double]$uf.ffl_m } else { $gfTopZ + ($fi - 1) * 4.0 }
+        $uH   = if ($null -ne $uf.PSObject.Properties['floor_to_floor_h_m']) { [double]$uf.floor_to_floor_h_m } else { 4.00 }
+        $uTop = if ($isTop) { $paraZ } else { $uFfl + $uH }
+
+        $uBnd = Get-SpecFloorBounds -Floor $uf
+        $fu1 = if ($useYFront) { $uBnd.y1 } else { $uBnd.x1 }
+        $fu2 = if ($useYFront) { $uBnd.y2 } else { $uBnd.x2 }
+        $topSpanU1 = $fu1; $topSpanU2 = $fu2
+        Add-Rect $MS (EX $fu1) (EY $uFfl) (EX $fu2) (EY $uTop) "A-ELEV-BODY" 0.05 | Out-Null
+        if ($isTop) {
+            Add-Rect $MS (EX ($fu1 - 0.15)) (EY $paraZ) (EX ($fu2 + 0.15)) (EY ($paraZ + 0.22)) "A-ELEV-BODY" 0.04 | Out-Null
+            Add-Line $MS (EX $fu1) (EY $roofZ) (EX $fu2) (EY $roofZ) "A-TITLE-SUB" | Out-Null
+            Add-Line $MS (EX $fu1) (EY ($paraZ - 0.35)) (EX $fu2) (EY ($paraZ - 0.35)) "A-ELEV-ROSH" | Out-Null
+        }
+
+        $uFrontDepth = if ($useYFront) { $uBnd.x1 } else { $uBnd.y1 }
+        foreach ($fw in @($uf.windows)) {
+            if ([string]$fw.orientation -ne $frontOri) { continue }
+            $wd = if ($useYFront) { [double]$fw.x1 } else { [double]$fw.y1 }
+            if ($wd -gt ($uFrontDepth + 3.0)) { continue }
+            $wu1 = if ($useYFront) { [double]$fw.y1 } else { [double]$fw.x1 }
+            $wu2 = if ($useYFront) { [double]$fw.y2 } else { [double]$fw.x2 }
+            $rw = $wu2 - $wu1
+            $rh = if ($null -ne $fw.PSObject.Properties['height_m'] -and $null -ne $fw.height_m) { [double]$fw.height_m } else { 2.35 }
+            $rsill = if ($null -ne $fw.PSObject.Properties['sill_m'] -and $null -ne $fw.sill_m) { [double]$fw.sill_m } else { 0.95 }
+            $rdep = if ($null -ne $fw.PSObject.Properties['roshan_depth_m'] -and $null -ne $fw.roshan_depth_m) { [double]$fw.roshan_depth_m } else { 0.0 }
+            if ($rdep -gt 0.05 -or [string]$fw.tag -match "^R") {
+                Add-RoshanBay $MS (EX $wu1) (EY ($uFfl + $rsill)) $rw $rh
+            } else {
+                Add-Rect $MS (EX $wu1) (EY ($uFfl + $rsill)) (EX $wu2) (EY ($uFfl + $rsill + $rh)) "A-GLAZ" 0.03 | Out-Null
+                Add-Line $MS (EX (($wu1 + $wu2) * 0.5)) (EY ($uFfl + $rsill)) (EX (($wu1 + $wu2) * 0.5)) (EY ($uFfl + $rsill + $rh)) "A-GLAZ" | Out-Null
+            }
+        }
+    }
+    # If single-storey building, draw parapet coping right on top of GF!
+    if ($floors.Count -le 1) {
+        Add-Rect $MS (EX $bU1) (EY $roofZ) (EX $bU2) (EY $paraZ) "A-ELEV-BODY" 0.04 | Out-Null
+        Add-Rect $MS (EX ($bU1 - 0.15)) (EY $paraZ) (EX ($bU2 + 0.15)) (EY ($paraZ + 0.22)) "A-ELEV-BODY" 0.04 | Out-Null
+    }
+
+    # Recessed Stair Penthouse silhouette on roof (if top floor has stairs)
+    $topLabelZ = $paraZ
+    if ($null -ne $topFl.stairs -and @($topFl.stairs).Count -gt 0 -and $null -ne $topFl.stairs[0].enclosure_clear) {
+        $ec = $topFl.stairs[0].enclosure_clear
+        $pu1 = if ($useYFront) { [double]$ec.y1 } else { [double]$ec.x1 }
+        $pu2 = if ($useYFront) { [double]$ec.y2 } else { [double]$ec.x2 }
+        $pentZ = $roofZ + 2.75
+        if ($pentZ -gt ($paraZ + 0.35)) {
+            Add-Rect $MS (EX $pu1) (EY ($paraZ + 0.22)) (EX $pu2) (EY $pentZ) "A-SECT-BEYD" | Out-Null
+            Add-Rect $MS (EX ($pu1 - 0.12)) (EY $pentZ) (EX ($pu2 + 0.12)) (EY ($pentZ + 0.18)) "A-SECT-BEYD" | Out-Null
+            Add-Label $MS (EX (($pu1 + $pu2) * 0.5)) (EY (($paraZ + $pentZ) * 0.5 + 0.1)) "STAIR PENTHOUSE" 0.16 ([Math]::Max(2.2, $pu2 - $pu1)) "A-SECT-BEYD" "ARCH_EN" 5 | Out-Null
+            $topLabelZ = $pentZ + 0.18
+        }
+    }
+
+    # Dynamic non-overlapping datum level stack on right side!
+    $lvlList = New-Object System.Collections.ArrayList
+    $null = $lvlList.Add([PSCustomObject]@{ Z = 0.0; Note = "STREET" })
+    foreach ($fl in $floors) {
+        $fz = if ($null -ne $fl.PSObject.Properties['ffl_m']) { [double]$fl.ffl_m } else { 0.0 }
+        $null = $lvlList.Add([PSCustomObject]@{ Z = $fz; Note = "$($fl.id) FFL" })
+    }
+    $null = $lvlList.Add([PSCustomObject]@{ Z = $roofZ; Note = "ROOF" })
+    $null = $lvlList.Add([PSCustomObject]@{ Z = $paraZ; Note = "PARAPET" })
+    if ($topLabelZ -gt ($paraZ + 0.4)) { $null = $lvlList.Add([PSCustomObject]@{ Z = $topLabelZ; Note = "PENTHOUSE" }) }
+    Add-LevelTagStack $MS (EX ($frontMax + 0.8)) $OriginY ($lvlList.ToArray()) $true 0.68
+
+    # Grid bubbles & overall frontage width dimension below ground line
+    $gSorted = @($gridCoords | Sort-Object)
+    for ($gi = 0; $gi -lt $gSorted.Count; $gi++) {
+        $gTag = [string][char](65 + ($gi % 26))
+        Add-GridLineV $MS (EX $gSorted[$gi]) (EY -1.05) (EY 0.0) $gTag $false $true 0.36
+    }
+    Add-DimAligned $MS (EX $frontMin) (EY 0.0) (EX $frontMax) (EY 0.0) (EX (($frontMin + $frontMax) * 0.5)) (EY -2.35) | Out-Null
+
+    # Material callouts on left side
+    Add-Label $MS (EX ($frontMin - 3.6)) (EY (($gfFfl + $gfTopZ) * 0.5)) "BASALT STONE BASE\P(<= 20% FACADE)" 0.19 3.8 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+    if ($floors.Count -gt 1) {
+        Add-Label $MS (EX ($frontMin - 3.6)) (EY (($gfTopZ + $roofZ) * 0.5)) "WARM IVORY STUCCO\P(>= 80% BODY)" 0.19 3.8 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+    }
+    Add-Label $MS (EX (($frontMin + $frontMax) * 0.5)) (EY ($topLabelZ + 1.25)) $Title 0.44 ($plotW + 4.0) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
 
     return [PSCustomObject]@{
-        x1 = $OriginX - 5.8; y1 = $OriginY - 1.2
-        x2 = $OriginX + $plotW + 5.8; y2 = $OriginY + $paraZ + 2.2
+        x1 = $OriginX - 5.8; y1 = $OriginY - 2.9
+        x2 = $OriginX + $plotW + 5.8; y2 = $OriginY + $topLabelZ + 2.1
     }
 }
 
@@ -459,149 +551,252 @@ function Draw-SpecSection {
         [double]$WarehouseClearH = 6.00
     )
     $pb = $Spec.project.plot_bounds
-    $plotY1 = if ($null -ne $pb) { [double]$pb.y1 } else { 0.0 }
-    $plotY2 = if ($null -ne $pb) { [double]$pb.y2 } else { 36.0 }
-    $plotD  = $plotY2 - $plotY1
+    $siteObj = if ($null -ne $Spec.PSObject.Properties['site'] -and $null -ne $Spec.site) { $Spec.site } elseif ($null -ne $Spec.PSObject.Properties['_site'] -and $null -ne $Spec._site) { $Spec._site } else { $null }
+    $streetSide = Get-SpecStreetSide -Spec $Spec
+    $cutAlongX = ($streetSide -eq "W" -or $streetSide -eq "E")
+    $cutAxis   = if ($cutAlongX) { "Y" } else { "X" }
+
+    $plotD1 = if ($cutAlongX) { if ($null -ne $pb) { [double]$pb.x1 } else { 0.0 } } else { if ($null -ne $pb) { [double]$pb.y1 } else { 0.0 } }
+    $plotD2 = if ($cutAlongX) { if ($null -ne $pb) { [double]$pb.x2 } else { 36.0 } } else { if ($null -ne $pb) { [double]$pb.y2 } else { 36.0 } }
+    $plotD  = $plotD2 - $plotD1
 
     $floors = @($Spec.floors | Sort-Object { if ($null -ne $_.ffl_m) { [double]$_.ffl_m } else { 0.0 } })
     $gf = $floors[0]
-    $ff = if ($floors.Count -gt 1) { $floors[1] } else { $null }
+    $topFl = $floors[$floors.Count - 1]
     $gfFfl = if ($null -ne $gf.PSObject.Properties['ffl_m']) { [double]$gf.ffl_m } else { 0.30 }
     $gfH   = if ($null -ne $gf.PSObject.Properties['floor_to_floor_h_m']) { [double]$gf.floor_to_floor_h_m } else { 4.20 }
-    $ffFfl = if ($null -ne $ff -and $null -ne $ff.PSObject.Properties['ffl_m']) { [double]$ff.ffl_m } else { $gfFfl + $gfH }
-    $ffH   = if ($null -ne $ff -and $null -ne $ff.PSObject.Properties['floor_to_floor_h_m']) { [double]$ff.floor_to_floor_h_m } else { 4.00 }
-    $roofZ = $ffFfl + $ffH
-    $paraZ = $roofZ + $ParapetH
+    $topFfl = if ($null -ne $topFl.PSObject.Properties['ffl_m']) { [double]$topFl.ffl_m } else { $gfFfl }
+    $topH   = if ($null -ne $topFl.PSObject.Properties['floor_to_floor_h_m']) { [double]$topFl.floor_to_floor_h_m } else { 4.00 }
+    $roofZ  = $topFfl + $topH
+    $paraZ  = $roofZ + $ParapetH
 
-    # Default section cut X: through staircase/core if present, else plot midpoint
+    $whRidgeRise = 0.85
+    if ($null -ne $siteObj -and $null -ne $siteObj.PSObject.Properties['levels'] -and $null -ne $siteObj.levels) {
+        if ($null -ne $siteObj.levels.PSObject.Properties['wh_clear'] -and $null -ne $siteObj.levels.wh_clear) { $WarehouseClearH = [double]$siteObj.levels.wh_clear }
+        if ($null -ne $siteObj.levels.PSObject.Properties['parapet'] -and $null -ne $siteObj.levels.parapet) { $paraZ = [double]$siteObj.levels.parapet }
+        if ($null -ne $siteObj.levels.PSObject.Properties['wh_eaves'] -and $null -ne $siteObj.levels.PSObject.Properties['wh_ridge']) {
+            $whRidgeRise = [Math]::Max(0.45, [double]$siteObj.levels.wh_ridge - [double]$siteObj.levels.wh_eaves)
+        }
+    }
+
+    # Resolve Section Cut Coordinate (honors explicit param, _site.section_AA_x/y, stair midpoint, or plot center)
     if ($SectionX -lt -9000.0) {
-        if ($null -ne $gf.stairs -and @($gf.stairs).Count -gt 0) {
+        if ($null -ne $siteObj -and -not $cutAlongX -and $null -ne $siteObj.PSObject.Properties['section_AA_x'] -and $null -ne $siteObj.section_AA_x) {
+            $SectionX = [double]$siteObj.section_AA_x
+        } elseif ($null -ne $siteObj -and $cutAlongX -and $null -ne $siteObj.PSObject.Properties['section_AA_y'] -and $null -ne $siteObj.section_AA_y) {
+            $SectionX = [double]$siteObj.section_AA_y
+        } elseif ($null -ne $gf.stairs -and @($gf.stairs).Count -gt 0 -and $null -ne $gf.stairs[0].enclosure_clear) {
             $ec = $gf.stairs[0].enclosure_clear
-            $SectionX = ([double]$ec.x1 + [double]$ec.x2) * 0.5
+            $SectionX = if ($cutAlongX) { ([double]$ec.y1 + [double]$ec.y2) * 0.5 } else { ([double]$ec.x1 + [double]$ec.x2) * 0.5 }
         } elseif ($null -ne $pb) {
-            $SectionX = ([double]$pb.x1 + [double]$pb.x2) * 0.5
+            $SectionX = if ($cutAlongX) { ([double]$pb.y1 + [double]$pb.y2) * 0.5 } else { ([double]$pb.x1 + [double]$pb.x2) * 0.5 }
         } else { $SectionX = 10.0 }
     }
 
-    function SX([double]$y) { return $OriginX + ($y - $plotY1) }
+    function SX([double]$d) { return $OriginX + ($d - $plotD1) }
     function SY([double]$z) { return $OriginY + $z }
 
     # 1. Ground grade line & earth hatching below grade
-    Add-Line      $MS (SX ($plotY1 - 1.5)) (SY 0.0) (SX ($plotY2 + 1.5)) (SY 0.0) "A-SECT-CUT" | Out-Null
-    Add-HatchRect $MS (SX ($plotY1 - 1.5)) (SY -0.45) (SX ($plotY2 + 1.5)) (SY 0.0) "ANSI31" 0.06 0.0 "A-FURN" | Out-Null
+    Add-Line      $MS (SX ($plotD1 - 1.5)) (SY 0.0) (SX ($plotD2 + 1.5)) (SY 0.0) "A-SECT-CUT" | Out-Null
+    Add-HatchRect $MS (SX ($plotD1 - 1.5)) (SY -0.45) (SX ($plotD2 + 1.5)) (SY 0.0) "ANSI31" 0.06 0.0 "A-FURN" | Out-Null
+    Add-Line      $MS (SX $plotD1) (SY -1.0) (SX $plotD1) (SY ($paraZ + 0.5)) "A-SITE-BNDY" 1.2 | Out-Null
+    Add-Line      $MS (SX $plotD2) (SY -1.0) (SX $plotD2) (SY ($paraZ + 0.5)) "A-SITE-BNDY" 1.2 | Out-Null
 
-    # 2. Cut structural slabs & walls along SectionX on every floor!
+    $whEnvs = @($gf.allowed_envelope_rects | Where-Object { [string]$_.id -match "WAREHOUSE|WH" })
+    $hasWarehouse = ($whEnvs.Count -gt 0)
+    $topLabelZ = $paraZ
+    $zoneBreaks = New-Object System.Collections.Generic.List[double]
+    $zoneBreaks.Add($plotD1); $zoneBreaks.Add($plotD2)
+
+    # 2. Cut TRUE built slabs & walls along SectionX on every floor (NEVER spanning open courtyards!)
     $slabT = 0.30
     foreach ($fl in $floors) {
-        $zBot = if ($null -ne $fl.PSObject.Properties['ffl_m']) { [double]$fl.ffl_m } else { $gfFfl }
-        $fH   = if ($null -ne $fl.PSObject.Properties['floor_to_floor_h_m']) { [double]$fl.floor_to_floor_h_m } else { $gfH }
-        $zTop = $zBot + $fH
+        $isGf  = ([string]$fl.id -eq [string]$gf.id)
+        $isTop = ([string]$fl.id -eq [string]$topFl.id)
+        $zBot  = if ($null -ne $fl.PSObject.Properties['ffl_m']) { [double]$fl.ffl_m } else { $gfFfl }
+        $fH    = if ($null -ne $fl.PSObject.Properties['floor_to_floor_h_m']) { [double]$fl.floor_to_floor_h_m } else { $gfH }
+        $zTop  = $zBot + $fH
 
-        # Identify cut walls where SectionX passes through wall [x1..x2]
-        $cutWalls = @($fl.walls | Where-Object { [double]$_.x1 -le ($SectionX + 0.02) -and [double]$_.x2 -ge ($SectionX - 0.02) })
-        foreach ($cw in $cutWalls) {
-            $wy1 = [double]$cw.y1; $wy2 = [double]$cw.y2
-            $hUse = $fH
-            if ([string]$fl.id -eq [string]$gf.id) {
-                # Check if inside warehouse envelope (taller clear height!)
-                $whEnv = @($fl.allowed_envelope_rects | Where-Object { [string]$_.id -match "WAREHOUSE|WH" })
-                foreach ($we in $whEnv) {
-                    if ($wy1 -ge ([double]$we.y1 - 0.3) -and $wy2 -le ([double]$we.y2 + 0.3)) { $hUse = $WarehouseClearH + 0.45 }
+        # True built spans intersected by the section cut (from rooms + walls + cores!)
+        $spans = Get-SpecSectionSpans -Floor $fl -CutCoord $SectionX -CutAxis $cutAxis
+        foreach ($sp in @($spans)) {
+            $sa = [double]$sp.a; $sb = [double]$sp.b
+            if ($isGf) {
+                if (-not ($zoneBreaks | Where-Object { [Math]::Abs($_ - $sa) -lt 0.4 })) { $zoneBreaks.Add($sa) }
+                if (-not ($zoneBreaks | Where-Object { [Math]::Abs($_ - $sb) -lt 0.4 })) { $zoneBreaks.Add($sb) }
+            }
+            $inWh = $false
+            if ($isGf -and $hasWarehouse) {
+                $sMid = ($sa + $sb) * 0.5
+                foreach ($we in $whEnvs) {
+                    $weA = if ($cutAlongX) { [double]$we.x1 } else { [double]$we.y1 }
+                    $weB = if ($cutAlongX) { [double]$we.x2 } else { [double]$we.y2 }
+                    if ($sMid -ge ($weA - 0.2) -and $sMid -le ($weB + 0.2)) { $inWh = $true; break }
                 }
             }
-            Add-HatchRect $MS (SX $wy1) (SY $zBot) (SX $wy2) (SY ($zBot + $hUse)) "SOLID" 1.0 0.0 "A-SECT-FILL" | Out-Null
-            Add-Rect      $MS (SX $wy1) (SY $zBot) (SX $wy2) (SY ($zBot + $hUse)) "A-SECT-CUT" 0.04 | Out-Null
-            # Add spread footing under GF cut walls
-            if ([string]$fl.id -eq [string]$gf.id) {
-                $fMid = ($wy1 + $wy2) * 0.5
-                Add-HatchRect $MS (SX ($fMid - 0.65)) (SY -1.35) (SX ($fMid + 0.65)) (SY -0.85) "SOLID" 1.0 0.0 "A-SECT-FILL" | Out-Null
-                Add-Rect      $MS (SX ($fMid - 0.65)) (SY -1.35) (SX ($fMid + 0.65)) (SY -0.85) "A-SECT-CUT" 0.03 | Out-Null
-                Add-Rect      $MS (SX ($fMid - 0.15)) (SY -0.85) (SX ($fMid + 0.15)) (SY $zBot) "A-SECT-CUT" 0.03 | Out-Null
-            }
-        }
-
-        # Draw cut floor/roof slab across each envelope rect intersected by SectionX
-        foreach ($env in @($fl.allowed_envelope_rects)) {
-            if ([double]$env.x1 -gt $SectionX -or [double]$env.x2 -lt $SectionX) { continue }
-            $ey1 = [double]$env.y1; $ey2 = [double]$env.y2
-            if ([string]$env.id -match "WAREHOUSE|WH") {
-                # Grade slab + pitched insulated steel warehouse roof with clear height!
-                Add-HatchRect $MS (SX $ey1) (SY 0.0) (SX $ey2) (SY $gfFfl) "SOLID" 1.0 0.0 "A-SECT-FILL" | Out-Null
-                Add-Rect      $MS (SX $ey1) (SY 0.0) (SX $ey2) (SY $gfFfl) "A-SECT-CUT" 0.04 | Out-Null
-                $eaveZ = $gfFfl + $WarehouseClearH
-                $ridgeZ = $eaveZ + 0.85
-                $eMid = ($ey1 + $ey2) * 0.5
-                Add-Poly $MS @((SX $ey1),(SY $eaveZ), (SX $eMid),(SY $ridgeZ), (SX $ey2),(SY $eaveZ)) "A-SECT-CUT" $false 0.06 | Out-Null
-                Add-Poly $MS @((SX $ey1),(SY ($eaveZ + 0.18)), (SX $eMid),(SY ($ridgeZ + 0.18)), (SX $ey2),(SY ($eaveZ + 0.18))) "A-SECT-CUT" $false 0.03 | Out-Null
-                Add-Line $MS (SX $ey1) (SY $eaveZ) (SX $ey2) (SY $eaveZ) "A-STAIR" | Out-Null
-                Add-Label $MS (SX $eMid) (SY ($gfFfl + $WarehouseClearH * 0.52)) ("WAREHOUSE HALL\PCLEAR H = {0:N2}m" -f $WarehouseClearH) 0.28 ([Math]::Max(3.0, ($ey2 - $ey1) - 1.0)) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+            if ($inWh) {
+                # Warehouse grade slab + pitched insulated steel roof with clear height!
+                Add-HatchRect $MS (SX $sa) (SY 0.0) (SX $sb) (SY $gfFfl) "SOLID" 1.0 0.0 "A-SECT-FILL" | Out-Null
+                Add-Rect      $MS (SX $sa) (SY 0.0) (SX $sb) (SY $gfFfl) "A-SECT-CUT" 0.04 | Out-Null
+                $eaveZ  = $gfFfl + $WarehouseClearH
+                $ridgeZ = $eaveZ + $whRidgeRise
+                $eMid   = ($sa + $sb) * 0.5
+                Add-Poly $MS @((SX $sa),(SY $eaveZ), (SX $eMid),(SY $ridgeZ), (SX $sb),(SY $eaveZ)) "A-SECT-CUT" $false 0.06 | Out-Null
+                Add-Poly $MS @((SX $sa),(SY ($eaveZ + 0.18)), (SX $eMid),(SY ($ridgeZ + 0.18)), (SX $sb),(SY ($eaveZ + 0.18))) "A-SECT-CUT" $false 0.03 | Out-Null
+                Add-Line $MS (SX $sa) (SY $eaveZ) (SX $sb) (SY $eaveZ) "A-STAIR" | Out-Null
+                Add-Label $MS (SX $eMid) (SY ($gfFfl + $WarehouseClearH * 0.52)) ("WAREHOUSE HALL\PCLEAR H = {0:N2}m" -f $WarehouseClearH) 0.26 ([Math]::Max(3.0, ($sb - $sa) - 1.0)) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
             } else {
-                # RC floor slab + roof slab + parapet on top floor
-                Add-HatchRect $MS (SX $ey1) (SY ($zBot - $slabT)) (SX $ey2) (SY $zBot) "SOLID" 1.0 0.0 "A-SECT-FILL" | Out-Null
-                Add-Rect      $MS (SX $ey1) (SY ($zBot - $slabT)) (SX $ey2) (SY $zBot) "A-SECT-CUT" 0.04 | Out-Null
-                if ([string]$fl.id -eq [string]$floors[$floors.Count - 1].id) {
-                    Add-HatchRect $MS (SX $ey1) (SY $zTop) (SX $ey2) (SY ($zTop + $slabT)) "SOLID" 1.0 0.0 "A-SECT-FILL" | Out-Null
-                    Add-Rect      $MS (SX $ey1) (SY $zTop) (SX $ey2) (SY ($zTop + $slabT)) "A-SECT-CUT" 0.04 | Out-Null
+                # True building RC floor slab (strictly inside built footprint, NEVER across open yard!)
+                $slabBot = if ($isGf) { 0.0 } else { $zBot - $slabT }
+                Add-HatchRect $MS (SX $sa) (SY $slabBot) (SX $sb) (SY $zBot) "SOLID" 1.0 0.0 "A-SECT-FILL" | Out-Null
+                Add-Rect      $MS (SX $sa) (SY $slabBot) (SX $sb) (SY $zBot) "A-SECT-CUT" 0.04 | Out-Null
+                if ($isTop) {
+                    Add-HatchRect $MS (SX $sa) (SY $zTop) (SX $sb) (SY ($zTop + $slabT)) "SOLID" 1.0 0.0 "A-SECT-FILL" | Out-Null
+                    Add-Rect      $MS (SX $sa) (SY $zTop) (SX $sb) (SY ($zTop + $slabT)) "A-SECT-CUT" 0.04 | Out-Null
                     # Roof parapet walls (left & right ends)
-                    Add-HatchRect $MS (SX $ey1) (SY ($zTop + $slabT)) (SX ($ey1 + 0.25)) (SY ($zTop + $ParapetH)) "SOLID" 1.0 0.0 "A-SECT-FILL" | Out-Null
-                    Add-Rect      $MS (SX $ey1) (SY ($zTop + $slabT)) (SX ($ey1 + 0.25)) (SY ($zTop + $ParapetH)) "A-SECT-CUT" 0.04 | Out-Null
-                    Add-HatchRect $MS (SX ($ey2 - 0.25)) (SY ($zTop + $slabT)) (SX $ey2) (SY ($zTop + $ParapetH)) "SOLID" 1.0 0.0 "A-SECT-FILL" | Out-Null
-                    Add-Rect      $MS (SX ($ey2 - 0.25)) (SY ($zTop + $slabT)) (SX $ey2) (SY ($zTop + $ParapetH)) "A-SECT-CUT" 0.04 | Out-Null
+                    Add-HatchRect $MS (SX $sa) (SY ($zTop + $slabT)) (SX ($sa + 0.25)) (SY $paraZ) "SOLID" 1.0 0.0 "A-SECT-FILL" | Out-Null
+                    Add-Rect      $MS (SX $sa) (SY ($zTop + $slabT)) (SX ($sa + 0.25)) (SY $paraZ) "A-SECT-CUT" 0.04 | Out-Null
+                    Add-HatchRect $MS (SX ($sb - 0.25)) (SY ($zTop + $slabT)) (SX $sb) (SY $paraZ) "SOLID" 1.0 0.0 "A-SECT-FILL" | Out-Null
+                    Add-Rect      $MS (SX ($sb - 0.25)) (SY ($zTop + $slabT)) (SX $sb) (SY $paraZ) "A-SECT-CUT" 0.04 | Out-Null
                 }
             }
         }
 
-        # 3. TRUE STEPPED STAIRCASE IN SECTION (NEVER an empty white box!)
+        # Cut walls intersected by SectionX
+        $cutWalls = if ($cutAlongX) {
+            @($fl.walls | Where-Object { [double]$_.y1 -le ($SectionX + 0.02) -and [double]$_.y2 -ge ($SectionX - 0.02) })
+        } else {
+            @($fl.walls | Where-Object { [double]$_.x1 -le ($SectionX + 0.02) -and [double]$_.x2 -ge ($SectionX - 0.02) })
+        }
+        $lastFootingPos = -9999.0
+        $sortedCutWalls = @($cutWalls | Sort-Object { if ($cutAlongX) { [double]$_.x1 } else { [double]$_.y1 } })
+        $cutWallCenters = New-Object System.Collections.Generic.List[double]
+        foreach ($cw in $sortedCutWalls) {
+            $wa = if ($cutAlongX) { [double]$cw.x1 } else { [double]$cw.y1 }
+            $wb = if ($cutAlongX) { [double]$cw.x2 } else { [double]$cw.y2 }
+            $wThick = $wb - $wa
+            $cutWallCenters.Add(($wa + $wb) * 0.5)
+            $hUse = $fH
+            if ($isGf -and $hasWarehouse) {
+                $wMid = ($wa + $wb) * 0.5
+                foreach ($we in $whEnvs) {
+                    $weA = if ($cutAlongX) { [double]$we.x1 } else { [double]$we.y1 }
+                    $weB = if ($cutAlongX) { [double]$we.x2 } else { [double]$we.y2 }
+                    if ($wMid -ge ($weA - 0.3) -and $wMid -le ($weB + 0.3)) { $hUse = $WarehouseClearH + 0.25 }
+                }
+            }
+            Add-HatchRect $MS (SX $wa) (SY $zBot) (SX $wb) (SY ($zBot + $hUse)) "SOLID" 1.0 0.0 "A-SECT-FILL" | Out-Null
+            Add-Rect      $MS (SX $wa) (SY $zBot) (SX $wb) (SY ($zBot + $hUse)) "A-SECT-CUT" 0.04 | Out-Null
+
+            # Spread footing ONLY under structural walls (thick >= 0.18m) spaced >= 1.5m apart!
+            if ($isGf -and $wThick -ge 0.18) {
+                $fMid = ($wa + $wb) * 0.5
+                if (($fMid - $lastFootingPos) -ge 1.45) {
+                    Add-HatchRect $MS (SX ($fMid - 0.60)) (SY -1.35) (SX ($fMid + 0.60)) (SY -0.85) "SOLID" 1.0 0.0 "A-SECT-FILL" | Out-Null
+                    Add-Rect      $MS (SX ($fMid - 0.60)) (SY -1.35) (SX ($fMid + 0.60)) (SY -0.85) "A-SECT-CUT" 0.03 | Out-Null
+                    Add-Rect      $MS (SX ($fMid - 0.15)) (SY -0.85) (SX ($fMid + 0.15)) (SY 0.0)   "A-SECT-CUT" 0.03 | Out-Null
+                    $lastFootingPos = $fMid
+                }
+            }
+        }
+        # Where SectionX passes through a perimeter door/window opening (no cut wall at span end), draw glazed frame + lintel so building silhouette stays closed!
+        foreach ($sp in @($spans)) {
+            $sa = [double]$sp.a; $sb = [double]$sp.b
+            $inWhSp = $false
+            if ($isGf -and $hasWarehouse) {
+                $sMid = ($sa + $sb) * 0.5
+                foreach ($we in $whEnvs) {
+                    $weA = if ($cutAlongX) { [double]$we.x1 } else { [double]$we.y1 }
+                    $weB = if ($cutAlongX) { [double]$we.x2 } else { [double]$we.y2 }
+                    if ($sMid -ge ($weA - 0.2) -and $sMid -le ($weB + 0.2)) { $inWhSp = $true; break }
+                }
+            }
+            if ($inWhSp) { continue }
+            foreach ($edgeD in @($sa, $sb)) {
+                $hasWall = $false
+                foreach ($wcPos in $cutWallCenters) { if ([Math]::Abs($wcPos - $edgeD) -le 0.45) { $hasWall = $true; break } }
+                if (-not $hasWall) {
+                    $edIn = if ($edgeD -eq $sa) { $edgeD + 0.20 } else { $edgeD - 0.20 }
+                    $ea = [Math]::Min($edgeD, $edIn); $eb = [Math]::Max($edgeD, $edIn)
+                    $lintelZ = [Math]::Min($zTop - 0.35, $zBot + 2.40)
+                    Add-Rect      $MS (SX $ea) (SY $zBot)    (SX $eb) (SY $lintelZ) "A-GLAZ" 0.02 | Out-Null
+                    Add-HatchRect $MS (SX $ea) (SY $lintelZ) (SX $eb) (SY $zTop)    "SOLID" 1.0 0.0 "A-SECT-FILL" | Out-Null
+                    Add-Rect      $MS (SX $ea) (SY $lintelZ) (SX $eb) (SY $zTop)    "A-SECT-CUT" 0.03 | Out-Null
+                }
+            }
+        }
+
+        # 3. TRUE STEPPED STAIRCASE IN SECTION + ROOF STAIR PENTHOUSE ABOVE TOP FLIGHT!
         foreach ($st in @($fl.stairs)) {
             $ec = $st.enclosure_clear
             if ($null -eq $ec) { continue }
-            # Draw stairs in section if cut passes through or near stair enclosure (within 3.5m in view direction)
-            if ([Math]::Abs($SectionX - (([double]$ec.x1 + [double]$ec.x2) * 0.5)) -le 4.5) {
+            $ecCutMid = if ($cutAlongX) { ([double]$ec.y1 + [double]$ec.y2) * 0.5 } else { ([double]$ec.x1 + [double]$ec.x2) * 0.5 }
+            if ([Math]::Abs($SectionX - $ecCutMid) -le 4.5) {
                 $nRisers = if ($null -ne $st.total_risers) { [int]$st.total_risers } else { 24 }
                 $halfR = [int][Math]::Floor($nRisers / 2)
                 $rH = $fH / [double]$nRisers
                 $flt = @($st.flights)[0]
-                $sy1 = if ($null -ne $flt) { [double]$flt.y1 } else { [double]$ec.y1 + 1.2 }
-                $sy2 = if ($null -ne $flt) { [double]$flt.y2 } else { [double]$ec.y2 - 1.2 }
-                $treadRun = ($sy2 - $sy1) / [Math]::Max(1, $halfR)
+                $ecD1 = if ($cutAlongX) { [double]$ec.x1 } else { [double]$ec.y1 }
+                $ecD2 = if ($cutAlongX) { [double]$ec.x2 } else { [double]$ec.y2 }
+                $sd1 = if ($null -ne $flt) { if ($cutAlongX) { [double]$flt.x1 } else { [double]$flt.y1 } } else { $ecD1 + 1.1 }
+                $sd2 = if ($null -ne $flt) { if ($cutAlongX) { [double]$flt.x2 } else { [double]$flt.y2 } } else { $ecD2 - 1.1 }
+                $treadRun = ($sd2 - $sd1) / [Math]::Max(1, $halfR)
                 $midZ = $zBot + $halfR * $rH
 
-                # Lower flight steps going UP from (sy1, zBot) to (sy2, midZ)
+                # Lower cut flight going UP
                 $ptsUp = New-Object System.Collections.Generic.List[double]
                 for ($r = 0; $r -lt $halfR; $r++) {
-                    $ry = $sy1 + $r * $treadRun
+                    $rd = $sd1 + $r * $treadRun
                     $rz = $zBot + $r * $rH
-                    $ptsUp.Add((SX $ry)); $ptsUp.Add((SY $rz))
-                    $ptsUp.Add((SX $ry)); $ptsUp.Add((SY ($rz + $rH)))
-                    $ptsUp.Add((SX ($ry + $treadRun))); $ptsUp.Add((SY ($rz + $rH)))
+                    $ptsUp.Add((SX $rd)); $ptsUp.Add((SY $rz))
+                    $ptsUp.Add((SX $rd)); $ptsUp.Add((SY ($rz + $rH)))
+                    $ptsUp.Add((SX ($rd + $treadRun))); $ptsUp.Add((SY ($rz + $rH)))
                 }
                 Add-Poly $MS ($ptsUp.ToArray()) "A-STAIR" $false 0.03 | Out-Null
-                # Waist slab soffit (18cm)
-                Add-Line $MS (SX $sy1) (SY ($zBot - 0.18)) (SX $sy2) (SY ($midZ - 0.18)) "A-STAIR" | Out-Null
-                # Mid-landing slab
-                Add-Rect $MS (SX $sy2) (SY ($midZ - 0.18)) (SX ([double]$ec.y2)) (SY $midZ) "A-SECT-CUT" 0.03 | Out-Null
-                # Upper return flight (in background elevation beyond spine) from (sy2, midZ) back to (sy1, zTop)
+                Add-Line $MS (SX $sd1) (SY ($zBot - 0.16)) (SX $sd2) (SY ($midZ - 0.16)) "A-STAIR" | Out-Null
+                Add-Rect $MS (SX $sd2) (SY ($midZ - 0.18)) (SX $ecD2) (SY $midZ) "A-SECT-CUT" 0.03 | Out-Null
+
+                # Upper return flight beyond spine
                 $ptsDn = New-Object System.Collections.Generic.List[double]
                 for ($r = 0; $r -lt ($nRisers - $halfR); $r++) {
-                    $ry = $sy2 - $r * $treadRun
+                    $rd = $sd2 - $r * $treadRun
                     $rz = $midZ + $r * $rH
-                    $ptsDn.Add((SX $ry)); $ptsDn.Add((SY $rz))
-                    $ptsDn.Add((SX $ry)); $ptsDn.Add((SY ($rz + $rH)))
-                    $ptsDn.Add((SX ($ry - $treadRun))); $ptsDn.Add((SY ($rz + $rH)))
+                    $ptsDn.Add((SX $rd)); $ptsDn.Add((SY $rz))
+                    $ptsDn.Add((SX $rd)); $ptsDn.Add((SY ($rz + $rH)))
+                    $ptsDn.Add((SX ($rd - $treadRun))); $ptsDn.Add((SY ($rz + $rH)))
                 }
                 Add-Poly $MS ($ptsDn.ToArray()) "A-SECT-BEYD" $false 0 0.6 | Out-Null
+
+                # On top floor, draw the Roof Access Stair Penthouse so the stair opens cleanly onto the roof!
+                if ($isTop) {
+                    $pentZ = $zTop + 2.75
+                    Add-HatchRect $MS (SX ($ecD1 - 0.20)) (SY $zTop) (SX $ecD1) (SY $pentZ) "SOLID" 1.0 0.0 "A-SECT-FILL" | Out-Null
+                    Add-Rect      $MS (SX ($ecD1 - 0.20)) (SY $zTop) (SX $ecD1) (SY $pentZ) "A-SECT-CUT" 0.04 | Out-Null
+                    Add-HatchRect $MS (SX $ecD2) (SY $zTop) (SX ($ecD2 + 0.20)) (SY $pentZ) "SOLID" 1.0 0.0 "A-SECT-FILL" | Out-Null
+                    Add-Rect      $MS (SX $ecD2) (SY $zTop) (SX ($ecD2 + 0.20)) (SY $pentZ) "A-SECT-CUT" 0.04 | Out-Null
+                    Add-HatchRect $MS (SX ($ecD1 - 0.35)) (SY $pentZ) (SX ($ecD2 + 0.35)) (SY ($pentZ + 0.22)) "SOLID" 1.0 0.0 "A-SECT-FILL" | Out-Null
+                    Add-Rect      $MS (SX ($ecD1 - 0.35)) (SY $pentZ) (SX ($ecD2 + 0.35)) (SY ($pentZ + 0.22)) "A-SECT-CUT" 0.04 | Out-Null
+                    Add-Label     $MS (SX (($ecD1 + $ecD2) * 0.5)) (SY ($zTop + 1.45)) "ROOF STAIR\PPENTHOUSE" 0.18 ([Math]::Max(2.2, $ecD2 - $ecD1)) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+                    if (($pentZ + 0.22) -gt $topLabelZ) { $topLabelZ = $pentZ + 0.22 }
+                }
             }
         }
 
-        # Room labels cleanly centered in clear vertical bay!
+        # Room labels cleanly centered in EVERY cut room (adaptive size so corridors/lobbies are labeled too!)
         foreach ($rm in @($fl.rooms)) {
+            $rmName = if ($null -ne $rm.PSObject.Properties['name'] -and -not [string]::IsNullOrWhiteSpace([string]$rm.name)) { ([string]$rm.name).ToUpper() } else { ([string]$rm.id).ToUpper() }
+            if ($rmName -match "WAREHOUSE|STAIR") { continue }
             foreach ($rr in @($rm.rects)) {
-                if ([double]$rr.x1 -le $SectionX -and [double]$rr.x2 -ge $SectionX) {
-                    $spanY = [double]$rr.y2 - [double]$rr.y1
-                    if ($spanY -ge 2.0 -and [string]$rm.name -notmatch "WAREHOUSE") {
-                        $rmMidY = ([double]$rr.y1 + [double]$rr.y2) * 0.5
-                        $txtW = [Math]::Max(1.6, $spanY - 0.6)
-                        Add-Label $MS (SX $rmMidY) (SY ($zBot + $fH * 0.50)) ([string]$rm.name).ToUpper() 0.22 $txtW "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+                $hit = if ($cutAlongX) { ([double]$rr.y1 -le $SectionX -and [double]$rr.y2 -ge $SectionX) } else { ([double]$rr.x1 -le $SectionX -and [double]$rr.x2 -ge $SectionX) }
+                if ($hit) {
+                    $ra = if ($cutAlongX) { [double]$rr.x1 } else { [double]$rr.y1 }
+                    $rb = if ($cutAlongX) { [double]$rr.x2 } else { [double]$rr.y2 }
+                    $spanD = $rb - $ra
+                    if ($spanD -ge 1.25) {
+                        $rmMid = ($ra + $rb) * 0.5
+                        $txtW  = [Math]::Max(1.0, $spanD - 0.35)
+                        $lblH  = [Math]::Max(0.14, [Math]::Min(0.22, $txtW / ([Math]::Max(8, $rmName.Length) * 0.52)))
+                        Add-Label $MS (SX $rmMid) (SY ($zBot + $fH * 0.52)) $rmName $lblH $txtW "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
                     }
                     break
                 }
@@ -609,36 +804,55 @@ function Draw-SpecSection {
         }
     }
 
-    # Underground tanks shown dashed below grade if present in site/utilities
-    $siteObj = if ($null -ne $Spec.PSObject.Properties['site']) { $Spec.site } elseif ($null -ne $Spec.PSObject.Properties['_site']) { $Spec._site } else { $null }
-    if ($null -ne $siteObj -and $null -ne $siteObj.PSObject.Properties['tanks']) {
+    # Underground tanks shown dashed below grade (stagger labels vertically if two tanks share the same horizontal zone!)
+    if ($null -ne $siteObj -and $null -ne $siteObj.PSObject.Properties['tanks'] -and $null -ne $siteObj.tanks) {
+        $drawnTankZones = New-Object System.Collections.ArrayList
         foreach ($tk in @($siteObj.tanks)) {
-            if ($null -eq $tk.y1 -or $null -eq $tk.y2) { continue }
-            $td = if ($null -ne $tk.PSObject.Properties['depth_m']) { [double]$tk.depth_m } else { 1.80 }
-            Add-Rect $MS (SX ([double]$tk.y1)) (SY (-0.30 - $td)) (SX ([double]$tk.y2)) (SY -0.30) "A-ADA" 0 0.6 | Out-Null
-            Add-Label $MS (SX (([double]$tk.y1 + [double]$tk.y2) * 0.5)) (SY (-0.30 - $td * 0.5)) ([string]$tk.id) 0.18 ([Math]::Max(1.8, [double]$tk.y2 - [double]$tk.y1)) "A-AREA-IDEN" "ARCH_EN" 5 | Out-Null
+            $tr = Get-TankRect -Tank $tk
+            if ($null -eq $tr) { continue }
+            $ta = if ($cutAlongX) { $tr.x1 } else { $tr.y1 }
+            $tb = if ($cutAlongX) { $tr.x2 } else { $tr.y2 }
+            $td = if ($null -ne $tk.PSObject.Properties['depth_m'] -and [double]$tk.depth_m -gt 0.2) { [double]$tk.depth_m } else { 1.80 }
+            $overlapCnt = 0
+            foreach ($dz in $drawnTankZones) {
+                if ($ta -lt $dz.b -and $tb -gt $dz.a) { $overlapCnt++ }
+            }
+            $null = $drawnTankZones.Add([PSCustomObject]@{ a = $ta; b = $tb })
+            Add-Rect $MS (SX $ta) (SY (-0.30 - $td)) (SX $tb) (SY -0.30) "A-ADA" 0 0.6 | Out-Null
+            $lblZ = (-0.30 - $td * 0.35) - ($overlapCnt * 0.55)
+            Add-Label $MS (SX (($ta + $tb) * 0.5)) (SY $lblZ) ([string]$tk.id) 0.16 ([Math]::Max(1.6, $tb - $ta)) "A-AREA-IDEN" "ARCH_BOLD" 5 | Out-Null
         }
     }
 
-    # Non-overlapping datum level stack on right side!
-    $whEave = $gfFfl + $WarehouseClearH
-    $lvlList = @(
-        [PSCustomObject]@{ Z = 0.0;    Note = "STREET" },
-        [PSCustomObject]@{ Z = $gfFfl; Note = "GF/WH FFL" },
-        [PSCustomObject]@{ Z = $ffFfl; Note = "FF FFL" },
-        [PSCustomObject]@{ Z = $whEave; Note = "WH EAVE" },
-        [PSCustomObject]@{ Z = $roofZ; Note = "ROOF" },
-        [PSCustomObject]@{ Z = $paraZ; Note = "PARAPET" }
-    )
-    Add-LevelTagStack $MS (SX ($plotY2 + 0.8)) $OriginY $lvlList $true 0.68
+    # Label open courtyard / front setback zones along grade!
+    $zSorted = @($zoneBreaks | Sort-Object)
+    for ($zi = 0; $zi -lt ($zSorted.Count - 1); $zi++) {
+        $za = [double]$zSorted[$zi]; $zb = [double]$zSorted[$zi + 1]
+        if (($zb - $za) -ge 2.0) {
+            Add-DimAligned $MS (SX $za) (SY 0.0) (SX $zb) (SY 0.0) (SX (($za + $zb) * 0.5)) (SY -2.35) | Out-Null
+        }
+    }
 
-    # Overall plot depth dimension below grade
-    Add-DimAligned $MS (SX $plotY1) (SY 0.0) (SX $plotY2) (SY 0.0) (SX (($plotY1 + $plotY2) * 0.5)) (SY -2.60) | Out-Null
-    Add-Label $MS (SX (($plotY1 + $plotY2) * 0.5)) (SY ($paraZ + 1.35)) $Title 0.44 ($plotD + 4.0) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+    # Dynamic non-overlapping datum level stack on right side!
+    $lvlList = New-Object System.Collections.ArrayList
+    $null = $lvlList.Add([PSCustomObject]@{ Z = 0.0; Note = "STREET" })
+    foreach ($fl in $floors) {
+        $fz = if ($null -ne $fl.PSObject.Properties['ffl_m']) { [double]$fl.ffl_m } else { 0.0 }
+        $null = $lvlList.Add([PSCustomObject]@{ Z = $fz; Note = "$($fl.id) FFL" })
+    }
+    if ($hasWarehouse) { $null = $lvlList.Add([PSCustomObject]@{ Z = ($gfFfl + $WarehouseClearH); Note = "WH EAVE" }) }
+    $null = $lvlList.Add([PSCustomObject]@{ Z = $roofZ; Note = "ROOF" })
+    $null = $lvlList.Add([PSCustomObject]@{ Z = $paraZ; Note = "PARAPET" })
+    if ($topLabelZ -gt ($paraZ + 0.4)) { $null = $lvlList.Add([PSCustomObject]@{ Z = $topLabelZ; Note = "PENTHOUSE" }) }
+    Add-LevelTagStack $MS (SX ($plotD2 + 0.8)) $OriginY ($lvlList.ToArray()) $true 0.68
+
+    # Overall plot depth dimension below zone chain
+    Add-DimAligned $MS (SX $plotD1) (SY 0.0) (SX $plotD2) (SY 0.0) (SX (($plotD1 + $plotD2) * 0.5)) (SY -3.25) | Out-Null
+    Add-Label $MS (SX (($plotD1 + $plotD2) * 0.5)) (SY ($topLabelZ + 1.25)) $Title 0.44 ($plotD + 4.0) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
 
     return [PSCustomObject]@{
-        x1 = $OriginX - 2.2; y1 = $OriginY - 3.4
-        x2 = $OriginX + $plotD + 5.8; y2 = $OriginY + $paraZ + 2.2
+        x1 = $OriginX - 2.2; y1 = $OriginY - 3.9
+        x2 = $OriginX + $plotD + 5.8; y2 = $OriginY + $topLabelZ + 2.1
     }
 }
 

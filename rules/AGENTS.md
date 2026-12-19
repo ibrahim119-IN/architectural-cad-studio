@@ -10,6 +10,7 @@ Whenever a user asks to design, draft, audit, revise, or package an architectura
 2. **Gate 0 Is Mandatory & Blocking:**
    - Encode ALL architectural geometry in ONE single-source-of-truth `plan_spec.json` read by both the validator and CAD drawing generator.
    - NEVER send geometry to AutoCAD before `Validate-ArchPlan.ps1` (including any custom `extensions/validators/CHK*.ps1` hooks) exits with code 0 and prints `ARCH CLASH VALIDATION RESULT: PASS | ERRORS=0`.
+   - Draft and package sheets with the bundled universal engines `Render-ArchPlan.ps1` and `Export-SheetPackage.ps1` (NEVER improvise ad-hoc unframed drawing scripts or draw unvalidated egress lines).
    - NEVER claim a result you did not see. If you cannot run commands or view images, ask the user to run/check and paste the output.
 
 3. **Protect User CAD Drawings:**

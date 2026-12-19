@@ -142,6 +142,64 @@ try {
     if ($r.Code -ne 0) { Pass "refuses to overwrite an earlier export without -Force" } else { Fail "overwrote an earlier export without -Force" }
     $r = Invoke-Child $exporter @("-TargetDir", $bundle, "-Force")
     if ($r.Code -eq 0 -and -not ([IO.File]::ReadAllText((Join-Path $bundle "agents/arch-planner.md")) -match 'tools:')) { Pass "re-exports a universal bundle over its own earlier export with -Force" } else { Fail "universal re-export with -Force failed" }
+
+    # --------------------------------------------------------------------------
+    Write-Output "7) Universal rendering helpers, docs links & Client-Clean contracts"
+    $exStarter = Join-Path $root "examples/plan_spec.example.json"
+    if (Test-Path $exStarter) {
+        $rEx = Invoke-Child $validator @("-SpecPath", $exStarter, "-ReportPath", (Join-Path $tmp "starter.report.json"))
+        if ($rEx.Code -eq 0) { Pass "examples/plan_spec.example.json exists and passes Gate 0" } else { Fail "examples/plan_spec.example.json failed Gate 0" }
+    } else {
+        Fail "examples/plan_spec.example.json is missing (referenced by docs)"
+    }
+
+    . (Join-Path $root "skills/arch-cad-workflow/scripts/cad_helpers.ps1")
+
+    # Test built-area union never double-counts overlapping envelopes & section spans skip open yards
+    $madinahSpec = [IO.File]::ReadAllText((Join-Path $root "examples/ada_grab_bar_short.fail.json")) | ConvertFrom-Json
+    $bm = Get-SpecBuiltAreaMetrics -Spec $madinahSpec
+    if ($bm.GfCoveragePct -gt 20.0 -and $bm.GfCoveragePct -le 65.0 -and $bm.OpenSiteArea -gt 200.0) {
+        Pass ("Get-SpecBuiltAreaMetrics avoids envelope double-count (GF={0}%, Open={1} m2)" -f $bm.GfCoveragePct, $bm.OpenSiteArea)
+    } else {
+        Fail ("Get-SpecBuiltAreaMetrics returned invalid coverage (GF={0}%, Open={1} m2)" -f $bm.GfCoveragePct, $bm.OpenSiteArea)
+    }
+    $secSpans = @(Get-SpecSectionSpans -Floor $madinahSpec.floors[0] -CutCoord 13.375 -CutAxis "X")
+    if ($secSpans.Count -eq 2) {
+        Pass "Get-SpecSectionSpans splits front block and rear warehouse across open courtyard (2 spans)"
+    } else {
+        Fail "Get-SpecSectionSpans expected 2 spans across courtyard, got $($secSpans.Count)"
+    }
+    $schedTest = Get-SpecOpeningSchedule -Spec $madinahSpec
+    $rsRow = @($schedTest.Windows | Where-Object { $_.Tag -eq "RS1" } | Select-Object -First 1)
+    if ($rsRow.Count -eq 1 -and [double]$rsRow[0].Sill -eq 0.0 -and $rsRow[0].Desc -match "shutter") {
+        Pass "Get-SpecOpeningSchedule classifies RS1 rolling shutter with Sill=0.00m"
+    } else {
+        Fail "Get-SpecOpeningSchedule misclassified RS1 rolling shutter"
+    }
+    $tRect = Get-TankRect -Tank $madinahSpec._site.tanks[0]
+    if ($null -ne $tRect -and ($tRect.x2 - $tRect.x1) -gt 1.0) {
+        Pass "Get-TankRect parses nested rect.{x1,y1,x2,y2} tanks cleanly"
+    } else {
+        Fail "Get-TankRect failed on nested tank.rect"
+    }
+    # Test PS 5.1 List[object] -> .ToArray() manifest serialization
+    $testList = New-Object System.Collections.Generic.List[object]
+    $testList.Add([PSCustomObject]@{ SheetNo = "A-101"; LL = @(0.0, 0.0); UR = @(10.0, 10.0) })
+    try {
+        $testMan = [PSCustomObject]@{ project_name = "Clean Test"; sheets = $testList.ToArray() } | ConvertTo-Json -Depth 4
+        if ($testMan -match "A-101") { Pass "Manifest List[object].ToArray() serializes cleanly" } else { Fail "Manifest serialization missing sheet" }
+    } catch {
+        Fail ("Manifest serialization threw: " + $_.Exception.Message)
+    }
+    # Test Export-SheetPackage Client-Clean Gate rejects dirty output filename before touching AutoCAD
+    $dummyMan = Join-Path $tmp "clean_test_manifest.json"
+    [PSCustomObject]@{ project_name = "Clean"; option_code = "A"; sheets = @() } | ConvertTo-Json | Set-Content -Path $dummyMan -Encoding UTF8
+    $rClean = Invoke-Child (Join-Path $root "skills/arch-cad-workflow/scripts/Export-SheetPackage.ps1") @("-ManifestPath", $dummyMan, "-OutPdfPath", (Join-Path $tmp "Project_V6_ZERO-CLASH.pdf"))
+    if ($rClean.Code -ne 0 -and (($rClean.Output -join " ") -match "CLIENT-CLEAN GATE FAILED")) {
+        Pass "Export-SheetPackage rejects dirty client filenames (V6 / ZERO-CLASH)"
+    } else {
+        Fail "Export-SheetPackage did not reject dirty filename"
+    }
 } finally {
     Remove-Item -Path $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }

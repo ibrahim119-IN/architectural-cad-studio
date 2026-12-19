@@ -11,7 +11,7 @@ To add a new module safely, follow `skills/evolve-cad-plugin/SKILL.md`.
 ### 1. Regional & Municipal Building Codes (`extensions/codes/`)
 | File | Jurisdiction / Scope | Status |
 | :--- | :--- | :--- |
-| [saudi-sbc-almadinah.md](./codes/saudi-sbc-almadinah.md) | Saudi Building Code (SBC 201/601/701/801), NFPA 13/20/22, MOMRAH Parking & Al-Madinah Urban Identity | Active (`v1.0.0`) |
+| [saudi-sbc-almadinah.md](./codes/saudi-sbc-almadinah.md) | Saudi Building Code (SBC 201/601/701/801), NFPA 13/20/22, MOMRAH Parking & Al-Madinah Urban Identity | Active (`v1.2.0`) |
 | [_TEMPLATE.md](./codes/_TEMPLATE.md) | Reusable template for adding any new country/municipality code pack (Riyadh, Jeddah, UAE/DM, Egypt, IBC, Eurocode, etc.) | Template |
 
 ### 2. Building Typology Blueprints (`extensions/templates/`)
@@ -33,4 +33,9 @@ Auto-discovered and executed at runtime by `Validate-ArchPlan.ps1` (any `*.ps1` 
 | File | Check IDs | Description | Status |
 | :--- | :--- | :--- | :--- |
 | [README.md](./validators/README.md) | — | Contract & helper API exposed to custom `CHK15+` validators | Docs |
+| [CHK15_stack_continuity.ps1](./validators/CHK15_stack_continuity.ps1) | `CHK15_STACK_DISCONTINUOUS` | A wet stack must continue on every floor above it (vent to roof) | Active (`v1.2.0`) |
+| [CHK16_fire_rated_enclosures.ps1](./validators/CHK16_fire_rated_enclosures.ps1) | `CHK16_ENCLOSURE_UNRATED` | Opt-in: walls around stairs and 2-hr rooms must carry `_fire_rating` | Active (`v1.2.0`) |
+| [CHK17_ada_door_zone_and_grabs.ps1](./validators/CHK17_ada_door_zone_and_grabs.ps1) | `CHK17_ADA_ZONE_BLOCKED`, `CHK17_ADA_GRAB_BAR` | ADA door clear zones free of shafts/fixtures; ADA side grab bar >= 1.07 m within 0.305 m of the rear wall | Active (`v1.2.0`) |
+| [CHK18_stair_door_landing.ps1](./validators/CHK18_stair_door_landing.ps1) | `CHK18_STAIR_DOOR_LANDING` | A door swinging onto a stair landing leaves >= half the stair width clear | Active (`v1.2.0`) |
+| [CHK19_site_truck_and_sewer.ps1](./validators/CHK19_site_truck_and_sewer.ps1) | `CHK19_TRUCK_*`, `CHK19_SEWER_*`, `CHK19_CHAMBER_UNDER_TRUCK`, `CHK19_STACK_NO_BRANCH` | Truck path reference point, bend radii, parked body past the shutter; sewer chambers at bends, D400 under trucks, a branch per stack, no pipe under pump/LV rooms | Active (`v1.2.0`) |
 | [_TEMPLATE_CHK15.ps1](./validators/_TEMPLATE_CHK15.ps1) | `CHK15+` | Drop-in template for custom geometric or code invariants (e.g., furniture aisles, hospital corridors, parking stalls) | Template |

@@ -16,7 +16,8 @@ Start from [`examples/plan_spec.example.json`](../../../examples/plan_spec.examp
 | `option_code` | optional | Proposal letter, e.g. `"A"`, `"B"` |
 | `project` | **yes** | See below |
 | `floors` | **yes** | Non-empty array of floors |
-| `site` (or `_site`) | optional | Site data read by `CHK19`: `truck` `{ L, W, R_outer, ref_point, wheelbase, front_overhang, rear_overhang, path_fwd, path_rev, path_out }` (points trace `ref_point`), `sewer_route` `[[x,y],...]`, `sewer_branches` `[[[x,y],...],...]`, `inspection_chambers` `[{ id, cx, cy, s, cover }]` |
+| `site` (or `_site`) | optional | Site data read by `CHK19` & `Render-ArchPlan.ps1`: `truck` `{ L, W, R_outer, ref_point, wheelbase, front_overhang, rear_overhang, path_fwd, path_rev, path_out }` (points trace `ref_point`), `sewer_route` `[[x,y],...]`, `sewer_branches` `[[[x,y],...],...]`, `inspection_chambers` `[{ id, cx, cy, s, cover }]`, optional `tanks` `[{ id, x1, y1, x2, y2, depth_m }]` |
+| `sheet_layout` (or `_sheet_layout`) | optional | Sheet framing metadata checked by `CHK22`: `{ min_fill_ratio: 0.55, sheets: [{ id, paper_w, paper_h, content_w, content_h, items: [{ id, x1, y1, x2, y2 }] }] }` |
 
 ## `project`
 | Field | Required | Meaning |
@@ -67,8 +68,9 @@ Start from [`examples/plan_spec.example.json`](../../../examples/plan_spec.examp
 | `ada_circles` | optional | `{ id, cx, cy, radius_m }` (radius 0.75 for a Ø1.50 m turning circle) |
 | `corridors` | optional | `{ id, min_width_m, rects: [rect] }` |
 | `driveways` | optional | Rect + `id` |
-| `rooms` | optional | `{ id, rects: [rect], requires_access: true/false }` — clear interior; used for reachability (CHK13). On non-ground floors, room ids containing `STAIR`, `CORRIDOR`, `ELEV` or `CORE` are the entry points. |
-| `egress_paths` | optional | `{ id, points: [[x,y], ...], max_length_m }` — must not cut walls/columns; length ≤ `max_length_m` (CHK14D) |
+| `rooms` | optional | `{ id, name, rects: [rect], requires_access: true/false, label_pos?: { x, y } }` — clear interior; used for reachability (CHK13) and auto-sized room tags (`Render-ArchPlan.ps1`). On non-ground floors, room ids containing `STAIR`, `CORRIDOR`, `ELEV` or `CORE` are the entry points. |
+| `egress_paths` | optional | `{ id, points: [[x,y], ...], max_length_m }` — must not cut walls/columns; length ≤ `max_length_m` (CHK14D). CAD renderers must draw egress arrows strictly from this array. |
+| `annotations` | optional | `{ id, x, y, text, height_m, max_width_m, allow_wall_overlap? }` — checked for pairwise label overlap and wall overlap by `CHK22`. |
 
 ## Doors
 | Field | Required | Values |

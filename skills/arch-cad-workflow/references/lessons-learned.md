@@ -137,3 +137,24 @@ Every single pitfall below was hit during real AutoCAD 2027 commercial/mixed-use
 ### 27. `GetActiveObject` Missing in PowerShell 7
 - **Symptom:** `[Runtime.InteropServices.Marshal]::GetActiveObject("AutoCAD.Application")` fails in `pwsh` 7 (.NET Core has no such method).
 - **Verified Fix:** Run all AutoCAD COM scripts with Windows PowerShell 5.1 (`powershell.exe`).
+
+### 28. Hardcoded Drafting Scripts Force Agents to Improvise Crude One-Shot Sheets
+- **Symptom:** When a plugin bundles only low-level drawing helpers plus elevation/graph routines hardcoded to an earlier plot (`22.79 × 40.00 m`), agents working on a new plot (`24.00 × 36.00 m`) abandon the library and improvise crude wireframe scripts from scratch — losing wall poché, Roshan mashrabiya detailing, stepped section stairs, and tight sheet framing.
+- **Verified Fix:** Use the universal data-driven engines bundled in `scripts/Render-ArchPlan.ps1`, `scripts/Export-SheetPackage.ps1`, `Draw-SpecElevation`, `Draw-SpecSection`, and `Draw-SpecStudyGraphs` — all parameterized strictly from `plan_spec.json`.
+
+### 29. Single Fixed Landscape Border Shrinks Plans to 25% of the Page
+- **Symptom:** Plotting tall sites (`24 × 36 m`), compact upper floors (`19 × 12.5 m`), and schedule tables inside one giant fixed landscape A1/A3 frame with a wide right sidebar leaves 50–70% blank white void and shrinks schedule typography to illegible 4 pt text.
+- **Verified Fix:** Frame every sheet tightly to its actual content bounding box (`Get-SpecFloorBounds` + compact bottom title strip `Add-SheetFrameAndTitleBlock`) and plot with `Plot-WindowPdf` (`Rotation = -1` auto-selecting Portrait vs. Landscape) so every page fills `75–90%` of the printable area. Validate planned sheet fill ratios with `CHK22`.
+
+### 30. Duplicate Opening Schedule Tags With Conflicting Dimensions
+- **Symptom:** The Door/Window Schedule listed `D2` three separate times with widths `0.90`, `1.00`, and `1.10 m`, and `W1` three times (`2.00`, `2.40`, `2.60 m`), creating ambiguous tender documents.
+- **Verified Fix:** Enforce one size per tag (`D2A`, `D2B`, `D2C`; `W1A`, `W1B`, `W1C`) via Gate 0 validator `CHK20_unique_schedule_tags.ps1` and build schedules automatically via `Get-SpecOpeningSchedule`.
+
+### 31. Ad-Hoc Egress Lines Cutting Solid Walls & Overlapping Tag Bubbles
+- **Symptom:** Drawing red egress arrows directly in a CAD script (instead of reading `floors[].egress_paths`) produced diagonal lines slashing through solid shop and warehouse walls, while unvalidated window/door tag bubbles stacked on top of walls and each other.
+- **Verified Fix:** Draw egress polylines exclusively from validated `floors[].egress_paths` (checked by `CHK14D`) and enforce window/shutter tag clearance + pairwise tag separation via `CHK21_tag_badges_and_clashes.ps1`.
+
+### 32. Level Tag Collisions, Empty Section Stair Boxes & Chart Label Overflow
+- **Symptom:** Adjacent elevations (`+0.00` street and `+0.15` GF FFL) overprinted each other; Section A-A rendered the staircase as a blank white rectangle; horizontal bar labels on Sheet A-301 overflowed past the chart frame into the titleblock; right-sidebar notes clipped outside the sheet border.
+- **Verified Fix:** Use `Add-LevelTagStack` (automatic vertical staggering with cranked leaders), `Draw-SpecSection` (renders real stepped flights, mid-landing, footings, and grade hatch), `Draw-SpecStudyGraphs` (reserves fixed right-side label margin inside each panel), `Add-WrappedNotesColumn` (Top-Left attachment `1` with overflow check), and enforce `CHK22` + the mandatory visual scorecard in `client-clean-delivery`.
+

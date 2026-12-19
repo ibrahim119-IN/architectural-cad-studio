@@ -58,15 +58,17 @@ Relative to the plugin root (`../..` from this skill directory):
   - [Multi-Agent Roster, Exact Prompts & Coordination Hierarchy](./references/subagents.md)
   - [Complete `plan_spec.json` Field Reference](./references/plan-spec-schema.md) + working examples in `../../examples/`
   - [Building Code, Parking, ADA, Utilities, Truck & `plan_spec.json` Checklists](./references/checklists.md)
-  - [21 Real Architectural, Code & AutoCAD COM/PowerShell Fixes](./references/lessons-learned.md)
+  - [32 Real Architectural, Code & AutoCAD COM/PowerShell Fixes](./references/lessons-learned.md)
   - [Standalone Model-Agnostic Prompt for External AI Platforms](./references/portable-prompt.md)
 - **Bundled Engine Scripts (`./scripts/`):**
-  - `Validate-ArchPlan.ps1` — Blocking Gate 0: 14 core invariants (`CHK01`–`CHK14`) + automatic discovery of `extensions/validators/CHK*.ps1`.
-  - `cad_helpers.ps1` — `IsQuiescent`-safe AutoCAD COM session opener, fast `0.4s` layer/style/dim setup, `Get-ArchBlockExtensionPaths`, lines/rects/hatches/labels.
+  - `Validate-ArchPlan.ps1` — Blocking Gate 0: 14 core invariants (`CHK01`–`CHK14`) + automatic discovery of `extensions/validators/CHK*.ps1` (`CHK15`–`CHK22+`).
+  - `Render-ArchPlan.ps1` — **Universal data-driven CAD engine**: runs Gate 0 and renders ANY `plan_spec.json` into merged-wall plans, flush columns, doors/windows/Roshans, closed-spine stairs, elevator, wet zones, site utilities, orthogonal egress paths, auto-sized room tags, auto grids/dimensions, schedules, synced elevation, true-cut stepped section, 4 study graphs, and `sheet_manifest.json`.
+  - `Export-SheetPackage.ps1` — **Auto-framed PDF & 1:20 Visual Tile exporter**: auto-selects Portrait vs. Landscape per sheet (`Plot-WindowPdf`, verifying sheet fill ratio `>= 55%`), exports overlapping 1:20–1:30 audit tiles, runs Client-Clean filename sanitization, and merges via `merge_pdfs.mjs`.
+  - `cad_helpers.ps1` — `IsQuiescent`-safe AutoCAD COM session opener, fast `0.4s` layer/style/dim setup, `Get-ArchBlockExtensionPaths`, `Plot-WindowPdf`, `Add-WrappedNotesColumn`, `Add-RuledScheduleTable`, `Add-SheetFrameAndTitleBlock`, `Get-SpecOpeningSchedule`.
   - `cad_walls_blocks.ps1` — Exact 2D coordinate-compression wall merger (`Emit-MergedWalls`, zero L/T seams) + DesignCenter CAD block importer.
   - `cad_arch_primitives.ps1` — Architectural doors (`5cm` jambs, `4.5cm` leaf, 90° arcs), windows/Roshan bays, rolling shutters, wall-mounted toilets, vanities, columns, grids, tags.
-  - `cad_elev_sect.ps1` — Synchronized Elevation, Roshan bay, level tag, and True-Cut Section helpers.
-  - `cad_graphs.ps1` — Vector arrows, donut charts, and 4 Design Study Graph primitives.
+  - `cad_elev_sect.ps1` — Data-driven `Draw-SpecElevation`, `Draw-SpecSection` (with real stepped stair flights, footings, earth hatch & `Add-LevelTagStack`), `Add-RoshanBay`, and `Add-LevelTag`.
+  - `cad_graphs.ps1` — Data-driven `Draw-SpecStudyGraphs` (4 framed, overflow-proof study panels computed from `plan_spec.json`), `Add-ArrowLine`, `Add-DonutSlice`.
   - `merge_pdfs.mjs` — Lossless vector multi-page PDF merger (`Node.js` + `pdf-lib`).
   - `Export-PortableBundle.ps1` — Packages this plugin for external AI tools (`Claude Code`, `Gemini CLI`, `Cursor`, `Codex`, or ZIP sharing).
 
@@ -103,18 +105,31 @@ pwsh -NoProfile -File "<plugin_root>/skills/arch-cad-workflow/scripts/Validate-A
 - `CHK00_*` errors mean the spec itself is incomplete (missing tolerances, floors, walls, envelope, ids or door fields). Fix the spec; the geometry checks do not run until CHK00 passes.
 - Core engine enforces `CHK01`–`CHK14` AND automatically executes every active `extensions/validators/CHK*.ps1` script.
 
-### Stage 5 — AutoCAD COM Drafting (Plans + Synced Elevation + True-Cut Section A-A + 4 Study Graphs)
-*Requires Windows + AutoCAD and command execution. Without them, skip to delivering `plan_spec.json` + `validation_report.json` (see the Platform Contract).*
-Load `./scripts/cad_helpers.ps1` (run `Get-ArchBlockExtensionPaths | ForEach-Object { . $_ }` if custom primitives exist in `extensions/blocks/`), `cad_walls_blocks.ps1`, `cad_arch_primitives.ps1`, `cad_elev_sect.ps1`, and `cad_graphs.ps1`:
-1. Never touch the user's open personal drawings; verify `IsQuiescent` first (review all 9 AutoCAD COM/PowerShell pitfalls in [references/lessons-learned.md](./references/lessons-learned.md)).
-2. Draft seamless merged walls (`Emit-MergedWalls`), solid closed-spine fire stair, Autodesk DesignCenter sanitary blocks, auto-counted Door & Window Schedule, and Coordinated Site Utilities & MEP Shafts table.
-3. Draft the companion sheet (`Elevation + Longitudinal Section A-A + True North & Survey Coords + 4 Design Study Graphs`) strictly synced to the exact **Section Cut Line `A-A`** on both GF & FF plans. Pass `0 0.6` (`Width=0, LtScale=0.6`) to `Add-Rect` for dashed hairline elements.
+### Stage 5 — AutoCAD COM Drafting (Data-Driven Plans + Synced Elevation + True-Cut Section A-A + 4 Study Graphs)
+*Requires Windows + AutoCAD (Windows PowerShell 5.1 `powershell.exe`) and command execution. Without them, skip to delivering `plan_spec.json` + `validation_report.json` (see the Platform Contract).*
+**NEVER improvise a fresh 500-line drawing script or hardcode a giant fixed landscape titleblock when `Render-ArchPlan.ps1` and `Export-SheetPackage.ps1` exist.** Run the bundled universal engine directly:
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass `
+  -File "<plugin_root>\skills\arch-cad-workflow\scripts\Render-ArchPlan.ps1" `
+  -SpecPath "<project>\plan_spec.json" `
+  -OutDir "<project>" `
+  -IncludeCompanionSheets
+```
+1. Never touch the user's open personal drawings; `Open-OrCreateDraftDoc` verifies `IsQuiescent` and refuses to overwrite a same-named drawing from another folder (review all pitfalls in [references/lessons-learned.md](./references/lessons-learned.md)).
+2. If you customize a sheet on top of the engine, ALWAYS reuse `Emit-MergedWalls` (solid dark wall poché + `0.40 mm` outline), `Add-ArchDoorH/V`, `Add-RoshanBay`, `Draw-SpecElevation`, `Draw-SpecSection` (real stepped stair flights + footings, never an empty stair box), `Draw-SpecStudyGraphs` (framed, overflow-proof), `Add-WrappedNotesColumn` (Top-Left attachment `1`), `Add-RuledScheduleTable`, and `Plot-WindowPdf` (auto Portrait/Landscape so every sheet fills `75–90%` of the page).
+3. Draw egress paths **exclusively** from validated `floors[].egress_paths` — NEVER draw ad-hoc diagonal lines that cut across walls. Pass `0 0.6` (`Width=0, LtScale=0.6`) to `Add-Rect` for dashed hairline elements.
 
 ### Stages 6 & 7 — Visual QA Audit & Client-Clean Delivery
-Invoke the companion **`client-clean-delivery`** skill:
-- Export and inspect 100% overlapping 1:20–1:30 visual audit tiles + every full sheet.
+Invoke the companion **`client-clean-delivery`** skill and run `Export-SheetPackage.ps1`:
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass `
+  -File "<plugin_root>\skills\arch-cad-workflow\scripts\Export-SheetPackage.ps1" `
+  -ManifestPath "<project>\sheet_manifest.json" `
+  -OutPdfPath "<project>\<Project>_Proposal_A.pdf" `
+  -ExportAuditTiles
+```
+- Inspect 100% overlapping 1:20–1:30 visual audit tiles AND every full sheet page against the visual scorecard (Sheet Fill Ratio `>= 65%`, zero text clipping, zero colliding labels/tags, stepped stairs in section, unique schedule tags).
 - Run the **Client-Clean Sanitization Gate** (zero `V1..V9` / `draft` / `Validate-ArchPlan` / `14-Invariant` strings anywhere in titles, tables, filenames, or PDF metadata).
-- Merge each proposal into its own clean standalone vector PDF via `node scripts/merge_pdfs.mjs`.
 
 ### Stage 8 (Optional, Post-Approval) — Furnishing & Self-Evolution Capture
 1. **Furnishing (ONLY after user signs off Pure Architectural Package):** Insert real CAD furniture blocks, add a `CHK15_furniture_aisles.ps1` validator in `extensions/validators/` (enforcing `>= 0.75 m` aisles and zero door-swing-vs-furniture clashes), re-run Gate 0 + 1:20 tile QA.

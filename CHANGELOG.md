@@ -5,6 +5,26 @@ Every change — by a person or an AI agent — MUST append an entry under the a
 
 ---
 
+## [1.3.0] — Universal Data-Driven Sheet/Rendering Engine & Presentation QA Gates
+### Why (Field Post-Mortem on Cross-Harness Mixed-Use Delivery)
+After `v1.2.0`, Gate 0 validated architectural geometry cleanly, yet cross-harness CAD runs still produced poor PDFs because the plugin lacked a generic data-driven renderer and auto-framed sheet exporter (`cad_elev_sect.ps1` and `cad_graphs.ps1` were still hardcoded to an earlier plot). Improvised one-shot drafting scripts squeezed upper floors into 25% of a fixed landscape canvas, clipped notes and chart labels past borders, repeated inconsistent schedule tags (`D2`/`W1` with 3 different widths), drew ad-hoc wall-cutting egress lines, and left section stairs as blank boxes.
+
+### Universal Data-Driven Drafting & Sheet Packaging (`skills/arch-cad-workflow/scripts/`)
+- **`Render-ArchPlan.ps1`** — Universal plan & companion-sheet generator reading ANY validated `plan_spec.json`: runs Gate 0 automatically, drafts seamless merged walls with solid poché (`Emit-MergedWalls`), flush columns, 5 cm-jamb architectural doors, Roshan bays, closed-spine stairs with 45° break lines, ADA elevator/ramps, wet zones, MEP shafts, site utilities/truck paths, validated egress polylines, auto-sized room tags, auto grids/dimensions, auto-synced schedules, synced elevation, true-cut stepped section, 4 study graphs, and `sheet_manifest.json`.
+- **`Export-SheetPackage.ps1`** — Reads `sheet_manifest.json`, auto-selects Portrait vs. Landscape per sheet via `Plot-WindowPdf` (`SetWindowToPlot` before `PlotType = 4`, `PlotWithLineweights = true`, checking fill ratio `>= 55%`), exports overlapping 1:20–1:30 visual audit tiles (`-ExportAuditTiles`), enforces Client-Clean filename sanitization, and merges losslessly via `merge_pdfs.mjs`.
+- **`cad_helpers.ps1`** — Added `Get-SpecFloorBounds`, `Add-WrappedNotesColumn` (Top-Left attachment `1` with line-wrap & overflow protection), `Add-RuledScheduleTable`, `Add-SheetFrameAndTitleBlock` (compact bottom title strip), `Plot-WindowPdf`, and `Get-SpecOpeningSchedule`.
+- **`cad_elev_sect.ps1`** — Added generic `Draw-SpecElevation`, `Draw-SpecSection` (with real stepped stair flights, mid-landing, footings, grade hatch & underground tanks), and `Add-LevelTagStack` (automatic leader staggering so `+0.00` and `+0.15` never overlap).
+- **`cad_graphs.ps1`** — Added generic `Draw-SpecStudyGraphs` (4 framed, strictly border-clamped study panels computed live from `plan_spec.json`).
+
+### New Gate 0 Presentation & Schedule Validators (`extensions/validators/`)
+- **`CHK20_unique_schedule_tags.ps1`** — Rejects duplicate opening tags (`D2`, `W1`, `SF1`) with conflicting widths or heights (`CHK20_INCONSISTENT_TAG_SIZE`).
+- **`CHK21_tag_badges_and_clashes.ps1`** — Extends `CHK12E` to window/shutter tag bubbles (`CHK21_WINDOW_TAG_CLASH`) and catches pairwise overlapping tag circles (`CHK21_TAG_OVERLAP`).
+- **`CHK22_annotations_and_layout.ps1`** — Opt-in label collision checks (`CHK22_LABEL_OVERLAP`, `CHK22_LABEL_HITS_WALL`) and sheet fill-ratio / border-overflow validation (`CHK22_SHEET_UNDERFILLED`, `CHK22_CONTENT_OUTSIDE_SHEET`).
+
+### Skills, Docs & Regression Suite
+- Updated `arch-cad-workflow/SKILL.md`, `client-clean-delivery/SKILL.md` (explicit visual QA scorecard), `plan-spec-schema.md`, `lessons-learned.md` (#28–#32), and `extensions/README.md`.
+- Added 4 regression fixtures: `examples/two_storey_clean.pass.json` (`PASS` across `CHK00`–`CHK22`), `inconsistent_door_tag.fail.json`, `overlapping_tag_badges.fail.json`, and `sheet_underfilled_and_clipped.fail.json`.
+
 ## [1.2.0] — Field Lessons From a Madinah Mixed-Use Project (Retail + HQ + Warehouse)
 ### New Gate 0 validators (`extensions/validators/`)
 - `CHK15_stack_continuity` — a wet stack that stops below the top floor fails (a shop stack ended under the GM office).

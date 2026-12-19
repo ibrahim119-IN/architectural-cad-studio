@@ -36,8 +36,8 @@ Standard AI coding/design prompts fail on real architectural CAD drawings: walls
 **Architectural CAD Studio** solves this with a deterministic, field-tested **7-Stage Multi-Agent Engineering Pipeline**:
 1. **4 Parallel Specialist Subagents** (`arch-planner`, `sbc-code-auditor`, `wetzone-circulation-specialist`, `clash-qa-auditor`) with a strict conflict precedence hierarchy.
 2. **Single-Source-of-Truth `plan_spec.json`** read identically by both the validator and the CAD generator.
-3. **Blocking Mathematical Gate 0 (`Validate-ArchPlan.ps1`)** enforcing **14 deterministic geometric invariants (`CHK01–CHK14`)** + automatic runtime discovery of community **`CHK15+` custom validators** (`extensions/validators/`).
-4. **Seamless AutoCAD COM Drafting Engine** (exact 2D coordinate-compression wall merger with zero L/T seams, `IsQuiescent` protection for user's open drawings, DesignCenter sanitary blocks, synchronized Elevations, True-Cut Sections, and 4 Design Study Graphs).
+3. **Blocking Mathematical Gate 0 (`Validate-ArchPlan.ps1`)** enforcing **14 core geometric invariants (`CHK01–CHK14`)** + automatic runtime discovery of community **`CHK15–CHK22+` validators** (`extensions/validators/`, covering vertical stack continuity, fire enclosures, ADA door zones/grab bars, stair landing clearances, truck/sewer networks, unique schedule tags, tag bubble overlaps, and sheet fill/overflow QA).
+4. **Universal Data-Driven AutoCAD COM Drafting & Auto-Framing Sheet Engine (`Render-ArchPlan.ps1` + `Export-SheetPackage.ps1`)** (exact 2D coordinate-compression wall merger with solid poché and zero L/T seams, `IsQuiescent` protection for user's open drawings, auto-sized room tags, synchronized data-driven Elevations & True-Cut Stepped Sections, 4 framed Study Graphs, auto Portrait/Landscape `Plot-WindowPdf` framing, and 1:20 visual audit tiles).
 5. **100% Overlapping 1:20 Visual Tile QA + Client-Clean Sanitization Gate** & lossless vector PDF packaging.
 6. **Live Self-Evolution Protocol (`evolve-cad-plugin`)** allowing any AI or engineer to extend codes, typologies, CAD primitives, and clash validators during live work without breaking core scripts.
 

@@ -483,3 +483,342 @@ function Get-ArchBlockExtensionPaths {
              ForEach-Object { $_.FullName })
 }
 
+# ==============================================================================
+# V1.3 UNIVERSAL SHEET-FRAMING, AUTO-PLOT, SCHEDULE TABLE & WRAPPED NOTES ENGINE
+# ==============================================================================
+
+function Get-SpecFloorBounds {
+    param($Floor, $Project = $null, [double]$Pad = 0.0)
+    $script:bMinX = [double]::PositiveInfinity; $script:bMinY = [double]::PositiveInfinity
+    $script:bMaxX = [double]::NegativeInfinity; $script:bMaxY = [double]::NegativeInfinity
+
+    function Expand-Box([double]$x1, [double]$y1, [double]$x2, [double]$y2) {
+        if ($x1 -lt $script:bMinX) { $script:bMinX = $x1 }
+        if ($y1 -lt $script:bMinY) { $script:bMinY = $y1 }
+        if ($x2 -gt $script:bMaxX) { $script:bMaxX = $x2 }
+        if ($y2 -gt $script:bMaxY) { $script:bMaxY = $y2 }
+    }
+
+    if ($null -ne $Floor) {
+        foreach ($r in @($Floor.allowed_envelope_rects)) {
+            if ($null -ne $r) { Expand-Box ([double]$r.x1) ([double]$r.y1) ([double]$r.x2) ([double]$r.y2) }
+        }
+        foreach ($w in @($Floor.walls)) {
+            if ($null -ne $w) { Expand-Box ([double]$w.x1) ([double]$w.y1) ([double]$w.x2) ([double]$w.y2) }
+        }
+        foreach ($win in @($Floor.windows)) {
+            if ($null -ne $win) {
+                $rd = if ($null -ne $win.PSObject.Properties['roshan_depth_m']) { [double]$win.roshan_depth_m } else { 0.0 }
+                Expand-Box ([double]$win.x1) ([double]$win.y1 - $rd) ([double]$win.x2) ([double]$win.y2)
+            }
+        }
+    }
+    $gfId = if ($null -ne $Project -and $null -ne $Project.PSObject.Properties['ground_floor_id']) { [string]$Project.ground_floor_id } else { "GF" }
+    if ($null -ne $Project -and $null -ne $Project.PSObject.Properties['plot_bounds'] -and $null -ne $Project.plot_bounds -and ($null -eq $Floor -or [string]$Floor.id -eq $gfId)) {
+        $pb = $Project.plot_bounds
+        Expand-Box ([double]$pb.x1) ([double]$pb.y1) ([double]$pb.x2) ([double]$pb.y2)
+    }
+    if ([double]::IsInfinity($script:bMinX)) {
+        $script:bMinX = 0.0; $script:bMinY = 0.0; $script:bMaxX = 20.0; $script:bMaxY = 20.0
+    }
+    return [PSCustomObject]@{
+        x1 = $script:bMinX - $Pad
+        y1 = $script:bMinY - $Pad
+        x2 = $script:bMaxX + $Pad
+        y2 = $script:bMaxY + $Pad
+        w  = ($script:bMaxX - $script:bMinX) + 2.0 * $Pad
+        h  = ($script:bMaxY - $script:bMinY) + 2.0 * $Pad
+    }
+}
+
+function Add-WrappedNotesColumn {
+    param(
+        $MS,
+        [double]$xLeft,
+        [double]$yTop,
+        [double]$yBot,
+        [double]$ColWidth,
+        [string]$Header = "GENERAL NOTES",
+        [string[]]$Notes = @(),
+        [double]$TextH = 0.24,
+        [string]$Layer = "A-ANNO-TEXT"
+    )
+    # Uses Top-Left attachment (1) so multi-line MText grows DOWNWARD and never overprints previous notes!
+    $yCur = $yTop
+    if (-not [string]::IsNullOrWhiteSpace($Header)) {
+        Add-Label $MS $xLeft $yCur $Header ($TextH * 1.25) $ColWidth $Layer "ARCH_BOLD" 1 | Out-Null
+        $yCur -= ($TextH * 2.0)
+        Add-Line $MS $xLeft ($yCur + $TextH * 0.4) ($xLeft + $ColWidth) ($yCur + $TextH * 0.4) "A-TITLE-SUB" | Out-Null
+    }
+    $avgCharW = $TextH * 0.62
+    $charsPerLine = [Math]::Max(18, [int][Math]::Floor($ColWidth / $avgCharW))
+    $overflowed = $false
+
+    foreach ($note in $Notes) {
+        if ([string]::IsNullOrWhiteSpace($note)) { continue }
+        $clean = ($note -replace "`r`n", " " -replace "`n", " ").Trim()
+        # Conservative wrapped line count estimate (word-boundary overhead +10%)
+        $estLines = [Math]::Max(1, [int][Math]::Ceiling(($clean.Length * 1.12) / [double]$charsPerLine))
+        $blockH = ($estLines * $TextH * 1.55) + ($TextH * 0.65)
+        if (($yCur - $blockH) -lt $yBot) {
+            $overflowed = $true
+            # Step down text height gracefully? Never clip outside border: stop and report!
+            break
+        }
+        Add-Label $MS $xLeft $yCur ("- " + $clean) $TextH $ColWidth $Layer "ARCH_EN" 1 | Out-Null
+        $yCur -= $blockH
+    }
+    return [PSCustomObject]@{ EndY = $yCur; Overflowed = $overflowed }
+}
+
+function Add-RuledScheduleTable {
+    param(
+        $MS,
+        [double]$x1,
+        [double]$yTop,
+        [double]$TotalWidth,
+        [string]$Title,
+        [string[]]$Headers,
+        [double[]]$ColWeights,
+        [object[]]$Rows,
+        [double]$RowH = 0.72,
+        [double]$HeaderH = 0.90,
+        [double]$TitleH = 1.05,
+        [double]$TextH = 0.24
+    )
+    # Normalize column widths to exact TotalWidth
+    $wSum = 0.0
+    foreach ($cw in $ColWeights) { $wSum += [double]$cw }
+    if ($wSum -le 0.0) { $wSum = 1.0 }
+    $colX = New-Object System.Collections.Generic.List[double]
+    $cx = $x1
+    $colX.Add($cx)
+    foreach ($cw in $ColWeights) {
+        $cx += $TotalWidth * ([double]$cw / $wSum)
+        $colX.Add($cx)
+    }
+    $x2 = $x1 + $TotalWidth
+    $nRows = @($Rows).Count
+    $yTitleBot = $yTop - $TitleH
+    $yHeadBot  = $yTitleBot - $HeaderH
+    $yBot      = $yHeadBot - ($nRows * $RowH)
+
+    # Outer box & title band
+    Add-HatchRect $MS $x1 $yTitleBot $x2 $yTop "SOLID" 1.0 0.0 "A-WALL-PATT" | Out-Null
+    Add-Rect $MS $x1 $yBot $x2 $yTop "A-TITLE" 0.04 | Out-Null
+    Add-Line $MS $x1 $yTitleBot $x2 $yTitleBot "A-TITLE" | Out-Null
+    Add-Label $MS (($x1 + $x2) * 0.5) (($yTop + $yTitleBot) * 0.5) $Title ($TextH * 1.25) ($TotalWidth - 0.4) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+
+    # Column header band
+    Add-HatchRect $MS $x1 $yHeadBot $x2 $yTitleBot "SOLID" 1.0 0.0 "A-GRAPH-GRY" | Out-Null
+    Add-Line $MS $x1 $yHeadBot $x2 $yHeadBot "A-TITLE" | Out-Null
+    for ($c = 0; $c -lt $Headers.Count; $c++) {
+        $cL = $colX[$c]; $cR = $colX[$c + 1]
+        if ($c -gt 0) { Add-Line $MS $cL $yBot $cL $yTitleBot "A-TITLE-SUB" | Out-Null }
+        Add-Label $MS (($cL + $cR) * 0.5) (($yTitleBot + $yHeadBot) * 0.5) $Headers[$c] ($TextH * 1.02) ([Math]::Max(0.4, ($cR - $cL) - 0.25)) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+    }
+
+    # Data rows
+    for ($r = 0; $r -lt $nRows; $r++) {
+        $ryTop = $yHeadBot - $r * $RowH
+        $ryBot = $ryTop - $RowH
+        $ryMid = ($ryTop + $ryBot) * 0.5
+        if ($r -lt ($nRows - 1)) { Add-Line $MS $x1 $ryBot $x2 $ryBot "A-TITLE-SUB" | Out-Null }
+        $rowVals = @($Rows[$r])
+        for ($c = 0; $c -lt $Headers.Count -and $c -lt $rowVals.Count; $c++) {
+            $cL = $colX[$c]; $cR = $colX[$c + 1]
+            $cellW = [Math]::Max(0.4, ($cR - $cL) - 0.25)
+            $cellTxt = [string]$rowVals[$c]
+            $lay = if ($c -eq 0) { "A-TAG" } else { "A-ANNO-TEXT" }
+            $sty = if ($c -eq 0) { "ARCH_BOLD" } else { "ARCH_EN" }
+            $att = if ($c -eq 0) { 5 } else { 4 }
+            $tx  = if ($c -eq 0) { ($cL + $cR) * 0.5 } else { $cL + 0.16 }
+            # Auto-shrink text height slightly if cell string is wide so it never overflows column bounds
+            $estW = $cellTxt.Length * ($TextH * 0.56)
+            $useH = if ($estW -gt $cellW -and $estW -gt 0.01) { [Math]::Max($TextH * 0.68, $TextH * ($cellW / $estW)) } else { $TextH }
+            Add-Label $MS $tx $ryMid $cellTxt $useH $cellW $lay $sty $att | Out-Null
+        }
+    }
+    return [PSCustomObject]@{ x1 = $x1; y1 = $yBot; x2 = $x2; y2 = $yTop; Height = ($yTop - $yBot) }
+}
+
+function Add-SheetFrameAndTitleBlock {
+    param(
+        $MS,
+        [double]$x1,
+        [double]$y1,
+        [double]$x2,
+        [double]$y2,
+        [string]$ProjectTitle = "ARCHITECTURAL DESIGN PACKAGE",
+        [string]$Subtitle = "",
+        [string]$SheetTitle = "ARCHITECTURAL PLAN",
+        [string]$SheetNo = "A-101",
+        [string]$ScaleText = "1:100",
+        [string]$DateText = "",
+        [string]$IssuedText = "ISSUED FOR CLIENT REVIEW",
+        [double]$BannerH = 3.2
+    )
+    if ([string]::IsNullOrWhiteSpace($DateText)) { $DateText = (Get-Date).ToString("MMM yyyy").ToUpper() }
+    $outerPad = 0.45
+    Add-Rect $MS ($x1 - $outerPad) ($y1 - $outerPad) ($x2 + $outerPad) ($y2 + $outerPad) "A-TITLE" 0.10 | Out-Null
+    Add-Rect $MS $x1 $y1 $x2 $y2 "A-TITLE" 0.04 | Out-Null
+
+    # Crisp bottom architectural title strip (zero wasted 30%-wide sidebar eating plan area!)
+    $yStrip = $y1 + $BannerH
+    Add-Line $MS $x1 $yStrip $x2 $yStrip "A-TITLE" | Out-Null
+
+    $w = $x2 - $x1
+    $c1 = $x1 + $w * 0.46
+    $c2 = $x1 + $w * 0.78
+    $c3 = $x1 + $w * 0.90
+    Add-Line $MS $c1 $y1 $c1 $yStrip "A-TITLE" | Out-Null
+    Add-Line $MS $c2 $y1 $c2 $yStrip "A-TITLE" | Out-Null
+    Add-Line $MS $c3 $y1 $c3 $yStrip "A-TITLE" | Out-Null
+
+    $yMid = ($y1 + $yStrip) * 0.5
+    $thBig = [Math]::Min(0.46, $BannerH * 0.16)
+    $thMed = [Math]::Min(0.32, $BannerH * 0.11)
+    $thSml = [Math]::Min(0.22, $BannerH * 0.08)
+
+    Add-Label $MS ($x1 + 0.5) ($yMid + $thBig * 0.7) $ProjectTitle $thBig ($c1 - $x1 - 1.0) "A-ANNO-TEXT" "ARCH_BOLD" 4 | Out-Null
+    if (-not [string]::IsNullOrWhiteSpace($Subtitle)) {
+        Add-Label $MS ($x1 + 0.5) ($yMid - $thMed * 0.9) $Subtitle $thSml ($c1 - $x1 - 1.0) "A-AREA-IDEN" "ARCH_EN" 4 | Out-Null
+    }
+    Add-Label $MS (($c1 + $c2) * 0.5) ($yMid + $thMed * 0.5) $SheetTitle ($thBig * 0.88) ($c2 - $c1 - 0.8) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+    Add-Label $MS (($c1 + $c2) * 0.5) ($yMid - $thMed * 1.0) $IssuedText $thSml ($c2 - $c1 - 0.8) "A-TITLE-SUB" "ARCH_EN" 5 | Out-Null
+
+    Add-Label $MS (($c2 + $c3) * 0.5) ($yMid + $thMed * 0.65) "SCALE: $ScaleText" $thSml ($c3 - $c2 - 0.4) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+    Add-Label $MS (($c2 + $c3) * 0.5) ($yMid - $thMed * 0.65) "DATE: $DateText"   $thSml ($c3 - $c2 - 0.4) "A-TITLE-SUB" "ARCH_EN" 5 | Out-Null
+
+    Add-Label $MS (($c3 + $x2) * 0.5) $yMid $SheetNo ($thBig * 1.15) ($x2 - $c3 - 0.4) "A-TAG" "ARCH_BOLD" 5 | Out-Null
+
+    return [PSCustomObject]@{
+        PlotLL = @([double]($x1 - $outerPad - 0.3), [double]($y1 - $outerPad - 0.3))
+        PlotUR = @([double]($x2 + $outerPad + 0.3), [double]($y2 + $outerPad + 0.3))
+        ContentYMin = $yStrip
+    }
+}
+
+function Plot-WindowPdf {
+    param(
+        $Doc,
+        [string]$OutPath,
+        [double[]]$LL,
+        [double[]]$UR,
+        [string]$Media = "ISO_full_bleed_A3_(420.00_x_297.00_MM)",
+        [int]$Rotation = -1,
+        [string]$Plotter = "AutoCAD PDF (High Quality Print).pc3",
+        [string]$StyleSheet = "acad.ctb",
+        [bool]$Extents = $false
+    )
+    # Auto-choose Landscape (0) vs Portrait (1) from window aspect ratio so drawings fill 80-90% of the page!
+    $rotUse = $Rotation
+    if ($rotUse -lt 0) {
+        if (-not $Extents -and $null -ne $LL -and $null -ne $UR) {
+            $dx = [Math]::Abs([double]$UR[0] - [double]$LL[0])
+            $dy = [Math]::Abs([double]$UR[1] - [double]$LL[1])
+            $rotUse = if ($dy -gt ($dx * 1.05)) { 1 } else { 0 }
+        } else {
+            $rotUse = 0
+        }
+    }
+
+    $Doc.SetVariable("BACKGROUNDPLOT", 0)
+    $layout = $Doc.ModelSpace.Layout
+    Invoke-Retry { $layout.RefreshPlotDeviceInfo() } | Out-Null
+    try { $layout.ConfigName = $Plotter } catch { $layout.ConfigName = "DWG To PDF.pc3" }
+    $layout.CanonicalMediaName = $Media
+    $layout.PlotRotation = $rotUse
+    $layout.CenterPlot = $true
+    $layout.StandardScale = 0
+    $layout.UseStandardScale = $true
+    $layout.StyleSheet = $StyleSheet
+    $layout.PlotWithLineweights = $true
+
+    # Lesson #25: ALWAYS call SetWindowToPlot BEFORE PlotType = 4!
+    if ($Extents) {
+        $layout.PlotType = 1
+    } else {
+        [double[]]$pLL = @([double]$LL[0], [double]$LL[1])
+        [double[]]$pUR = @([double]$UR[0], [double]$UR[1])
+        $layout.SetWindowToPlot($pLL, $pUR)
+        $layout.PlotType = 4
+    }
+    if (Test-Path $OutPath) { Remove-Item $OutPath -Force }
+    Invoke-Retry { $Doc.Plot.PlotToFile($OutPath) } | Out-Null
+
+    # Return estimated printable fill ratio so callers can verify >= 65% sheet fill
+    $paperW = if ($rotUse -eq 1) { 297.0 } else { 420.0 }
+    $paperH = if ($rotUse -eq 1) { 420.0 } else { 297.0 }
+    $fillRatio = 0.85
+    if (-not $Extents -and $null -ne $LL -and $null -ne $UR) {
+        $dx = [Math]::Max(0.1, [Math]::Abs([double]$UR[0] - [double]$LL[0]))
+        $dy = [Math]::Max(0.1, [Math]::Abs([double]$UR[1] - [double]$LL[1]))
+        $sc = [Math]::Min(($paperW / $dx), ($paperH / $dy))
+        $fillRatio = [Math]::Round((($dx * $sc) * ($dy * $sc)) / ($paperW * $paperH), 3)
+    }
+    return [PSCustomObject]@{ OutPath = $OutPath; Rotation = $rotUse; FillRatio = $fillRatio }
+}
+
+function Get-SpecOpeningSchedule {
+    param($Spec)
+    # Builds unified, de-duplicated Door & Window schedules strictly from plan_spec.json
+    $doorMap = @{}
+    $winMap  = @{}
+    foreach ($fl in @($Spec.floors)) {
+        $fid = [string]$fl.id
+        foreach ($d in @($fl.doors)) {
+            if ($null -eq $d) { continue }
+            $w = if ([string]$d.orientation -eq "H") { [double]$d.x2 - [double]$d.x1 } else { [double]$d.y2 - [double]$d.y1 }
+            $h = if ($null -ne $d.PSObject.Properties['height_m'] -and $null -ne $d.height_m) { [double]$d.height_m } else { 2.20 }
+            $tag = [string]$d.tag
+            $key = "{0}|{1:N2}x{2:N2}" -f $tag, $w, $h
+            if (-not $doorMap.ContainsKey($key)) {
+                $desc = if ($null -ne $d.PSObject.Properties['description'] -and -not [string]::IsNullOrWhiteSpace([string]$d.description)) {
+                    [string]$d.description
+                } else {
+                    $tp = [string]$d.type
+                    $adaStr = if ($null -ne $d.PSObject.Properties['is_ada'] -and $d.is_ada) { ", ADA" } else { "" }
+                    "$tp door$adaStr"
+                }
+                $doorMap[$key] = [PSCustomObject]@{
+                    Tag = $tag; Width = [Math]::Round($w, 2); Height = [Math]::Round($h, 2)
+                    Qty = 0; Floors = (New-Object System.Collections.Generic.HashSet[string]); Desc = $desc
+                }
+            }
+            $doorMap[$key].Qty++
+            $null = $doorMap[$key].Floors.Add($fid)
+        }
+        foreach ($list in @(@($fl.windows), @($fl.rolling_shutters))) {
+            foreach ($o in $list) {
+                if ($null -eq $o) { continue }
+                $w = if ([string]$o.orientation -eq "H") { [double]$o.x2 - [double]$o.x1 } else { [double]$o.y2 - [double]$o.y1 }
+                $h = if ($null -ne $o.PSObject.Properties['height_m'] -and $null -ne $o.height_m) { [double]$o.height_m } else { 1.65 }
+                $sill = if ($null -ne $o.PSObject.Properties['sill_m'] -and $null -ne $o.sill_m) { [double]$o.sill_m } else { 0.95 }
+                $tag = [string]$o.tag
+                $key = "{0}|{1:N2}x{2:N2}" -f $tag, $w, $h
+                if (-not $winMap.ContainsKey($key)) {
+                    $desc = if ($null -ne $o.PSObject.Properties['description'] -and -not [string]::IsNullOrWhiteSpace([string]$o.description)) {
+                        [string]$o.description
+                    } elseif ($null -ne $o.PSObject.Properties['roshan_depth_m'] -and [double]$o.roshan_depth_m -gt 0) {
+                        ("Roshan bay window + mashrabiya, proj. {0:N2}m" -f [double]$o.roshan_depth_m)
+                    } else {
+                        "Thermally broken Low-E DGU"
+                    }
+                    $winMap[$key] = [PSCustomObject]@{
+                        Tag = $tag; Width = [Math]::Round($w, 2); Height = [Math]::Round($h, 2); Sill = [Math]::Round($sill, 2)
+                        Qty = 0; Floors = (New-Object System.Collections.Generic.HashSet[string]); Desc = $desc
+                    }
+                }
+                $winMap[$key].Qty++
+                $null = $winMap[$key].Floors.Add($fid)
+            }
+        }
+    }
+    return [PSCustomObject]@{
+        Doors   = @($doorMap.Values | Sort-Object Tag, Width)
+        Windows = @($winMap.Values  | Sort-Object Tag, Width)
+    }
+}
+
+

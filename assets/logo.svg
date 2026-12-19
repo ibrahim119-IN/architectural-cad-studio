@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Architectural CAD Studio Logo">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0F2942"/>
+      <stop offset="100%" stop-color="#1B4B72"/>
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F5C451"/>
+      <stop offset="100%" stop-color="#D99126"/>
+    </linearGradient>
+  </defs>
+  <!-- 10% safe padding baked in (26px margin on 256px square) -->
+  <rect x="26" y="26" width="204" height="204" rx="36" fill="url(#bgGrad)" stroke="#38BDF8" stroke-opacity="0.35" stroke-width="3"/>
+
+  <!-- Subtle blueprint grid inside badge -->
+  <g stroke="#7DD3FC" stroke-opacity="0.18" stroke-width="1.5">
+    <line x1="58" y1="54" x2="58" y2="202"/>
+    <line x1="94" y1="54" x2="94" y2="202"/>
+    <line x1="130" y1="54" x2="130" y2="202"/>
+    <line x1="166" y1="54" x2="166" y2="202"/>
+    <line x1="198" y1="54" x2="198" y2="202"/>
+    <line x1="54" y1="68" x2="202" y2="68"/>
+    <line x1="54" y1="104" x2="202" y2="104"/>
+    <line x1="54" y1="140" x2="202" y2="140"/>
+    <line x1="54" y1="176" x2="202" y2="176"/>
+  </g>
+
+  <!-- Architectural merged floor-plan outer shell & interior partition -->
+  <g fill="none" stroke="#F8FAFC" stroke-width="8" stroke-linecap="square" stroke-linejoin="miter">
+    <!-- Outer walls with clean door opening on bottom-right -->
+    <path d="M 62 184 L 62 72 L 194 72 L 194 184 L 164 184"/>
+    <line x1="62" y1="184" x2="122" y2="184"/>
+    <!-- Interior T-merged partition -->
+    <line x1="128" y1="72" x2="128" y2="136"/>
+    <line x1="62" y1="136" x2="102" y2="136"/>
+  </g>
+
+  <!-- Flush structural corner columns -->
+  <g fill="#38BDF8">
+    <rect x="56" y="66" width="12" height="12" rx="1"/>
+    <rect x="188" y="66" width="12" height="12" rx="1"/>
+    <rect x="56" y="178" width="12" height="12" rx="1"/>
+    <rect x="188" y="178" width="12" height="12" rx="1"/>
+  </g>
+
+  <!-- 90-degree architectural door swing arc (zero-clash check emblem) -->
+  <line x1="122" y1="184" x2="122" y2="142" stroke="url(#goldGrad)" stroke-width="5" stroke-linecap="round"/>
+  <path d="M 122 142 A 42 42 0 0 1 164 184" fill="none" stroke="url(#goldGrad)" stroke-width="4" stroke-dasharray="6 5"/>
+
+  <!-- Golden verification checkmark inside top-right room -->
+  <circle cx="161" cy="105" r="20" fill="#0F2942" stroke="url(#goldGrad)" stroke-width="4"/>
+  <path d="M 152 105 L 158.5 111.5 L 171 98.5" fill="none" stroke="url(#goldGrad)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

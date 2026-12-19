@@ -1,0 +1,18 @@
+{
+  "name": "arch-cad-studio",
+  "displayName": "Architectural CAD Studio",
+  "version": "1.0.0",
+  "description": "Open-source (GNU AGPLv3), extensible multi-agent architectural design, mathematical clash validation (Gate 0), AutoCAD drafting, and client-clean PDF delivery studio. Built for engineers across AI platforms to self-evolve with new building codes, typologies, CAD primitives, and clash invariants.",
+  "logo": "assets/logo.svg",
+  "suggestedPrompts": [
+    "Design a zero-clash architectural floor plan and permit package from my deed and survey",
+    "Audit my architectural layout against building code, ADA, MEP shafts, and truck turning rules",
+    "Extend this plugin with a new regional building code, typology template, or custom clash check"
+  ],
+  "author": {
+    "name": "ibrahim119-IN",
+    "url": "https://github.com/ibrahim119-IN"
+  },
+  "homepage": "https://github.com/ibrahim119-IN/architectural-cad-studio",
+  "repository": "https://github.com/ibrahim119-IN/architectural-cad-studio"
+}

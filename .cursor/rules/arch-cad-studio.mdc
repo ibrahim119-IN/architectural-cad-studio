@@ -1,0 +1,18 @@
+---
+description: Architectural CAD Studio — Extensible 7-stage zero-clash architectural design, Gate 0 validation, AutoCAD drafting, and self-evolution workflow.
+globs:
+  - "**/*.dwg"
+  - "**/plan_spec.json"
+  - "**/*cad*.ps1"
+  - "**/*arch*.ps1"
+alwaysApply: false
+---
+
+# Architectural CAD Studio (Cursor Adapter)
+
+When working on architectural design, floor plans, elevations, sections, CAD drafting, or permit packages:
+1. Read `skills/arch-cad-workflow/SKILL.md` and check `extensions/codes/` + `extensions/templates/` for matching regional codes and typologies.
+2. Execute the 4 specialist engineering perspectives (`agents/arch-planner.md`, `agents/sbc-code-auditor.md`, `agents/wetzone-circulation-specialist.md`, `agents/clash-qa-auditor.md`) before drafting.
+3. Encode ALL geometry in ONE `plan_spec.json` and pass blocking Gate 0 (`skills/arch-cad-workflow/scripts/Validate-ArchPlan.ps1` -> `PASS | ERRORS=0`) before sending anything to AutoCAD.
+4. Follow `skills/client-clean-delivery/SKILL.md` for 1:20 visual tile QA, zero internal version labels, and lossless vector PDF export.
+5. Whenever you discover a reusable regional code rule, typology, CAD primitive, `CHK15+` validator, or fix, follow `skills/evolve-cad-plugin/SKILL.md` to extend `extensions/` and bump `plugin.json` + `CHANGELOG.md`.

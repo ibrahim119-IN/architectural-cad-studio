@@ -1,0 +1,22 @@
+# CAD working files & client deliverables (never commit client projects!)
+*.dwg
+*.dxf
+*.bak
+*.sv$
+*.dwl
+*.dwl2
+*.ac$
+*.plt
+*.pdf
+
+# Logs & temporary reports
+*.log
+validation_report*.json
+plan_spec*.json
+
+# Dependencies & OS noise
+node_modules/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.zip

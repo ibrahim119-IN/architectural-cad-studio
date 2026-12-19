@@ -1,14 +1,14 @@
 ---
 name: arch-cad-workflow
 description: >-
-  Complete, extensible, multi-agent engineering workflow for designing,
-  validating, and drafting zero-clash architectural floor plans, elevations,
-  sections, design study graphs, and client-clean vector PDF packages in
-  AutoCAD (or any CAD tool). Use this skill whenever the user asks to design,
-  draft, revise, or review an architectural layout, floor plan, permit package,
-  or CAD drawing (commercial, residential, office, warehouse, or mixed-use) —
-  ESPECIALLY before drawing any walls, columns, doors, bathrooms, stairs,
-  elevators, tanks, or furniture.
+  Multi-stage engineering workflow for producing a complete, clash-checked
+  architectural drawing package: floor plans, elevation, section, schedules and
+  client PDFs, validated by a blocking geometric clash checker (Gate 0) and
+  optionally drafted in AutoCAD. Use it when the user wants to design, draft or
+  revise an actual building layout or permit/CAD package (walls, columns, doors,
+  wet rooms, stairs, elevators, site utilities), or wants an existing
+  plan_spec.json validated. Do not use it for general architecture questions,
+  history, or quick rule-of-thumb answers.
 ---
 
 # Architectural CAD Studio — 7-Stage Extensible Engineering Pipeline
@@ -18,7 +18,24 @@ description: >-
 2. NEVER send a single entity to AutoCAD before **Gate 0 (`Validate-ArchPlan.ps1`)** — including all active custom `extensions/validators/CHK*.ps1` checks — returns **`PASS | ERRORS=0`**.
 3. NEVER add movable furniture before the user signs off the Pure Architectural Package.
 4. NEVER deliver a client PDF containing internal version tags (`V1..V9`, `draft`, `Validate-ArchPlan`, `14-Invariant`).
-5. ALWAYS capture newly discovered regional rules, typologies, CAD primitives, or clash invariants back into `extensions/` using the `evolve-cad-plugin` skill.
+5. ALWAYS propose newly discovered regional rules, typologies, CAD primitives, or clash invariants as `extensions/` additions via the `evolve-cad-plugin` skill — and write them only after the user approves.
+6. NEVER claim a Gate 0 result you did not actually see. If you cannot run the validator yourself, the user runs it and pastes the output.
+
+---
+
+## Platform Contract (Any Model, Any Harness)
+This workflow is plain Markdown + scripts; it does not depend on any one AI product. Map each capability to whatever your platform offers, and use the fallback when it is missing:
+
+| Capability the workflow needs | If your platform has it | If it does NOT |
+| :--- | :--- | :--- |
+| **Plugin root** | The folder that contains `plugin.json`, two levels above this `SKILL.md` (`../..`). All paths below are relative to it. | Ask the user where they cloned the repository. |
+| **Parallel subagents** (Stage 2) | Start the 4 specialists in `agents/` in parallel, giving each its `agents/<name>.md` file as instructions. | Run the 4 specialists yourself as 4 separate, sequential passes, one heading per pass. Never merge them into one pass. |
+| **Shell / command execution** (Gate 0, drafting, PDF merge) | Run the commands yourself and read the real output and exit code. | Give the user the exact command, ask them to run it and paste the output, and wait. |
+| **Viewing images / PDF pages** (Stages 6–7) | Open every tile and page and inspect it. | Ask the user to inspect them against the checklist in `client-clean-delivery`, or to share screenshots. Mark visual QA as NOT DONE until then. |
+| **Web search** (code verification) | Verify current municipal rules. | Use the user's bylaws or the matching pack in `extensions/codes/`; mark anything unverified as UNVERIFIED. |
+| **Windows + AutoCAD** (Stage 5) | Use the COM drafting scripts in `./scripts/`. | Stop after Gate 0 PASS and deliver `plan_spec.json` + `validation_report.json` (+ coordinate schedules) so the user can draft in any CAD tool. |
+
+**Runtimes:** Gate 0 needs Windows PowerShell 5.1 (`powershell.exe`, built into Windows) or PowerShell 7+ (`pwsh`, Windows/macOS/Linux). AutoCAD drafting needs Windows + AutoCAD. PDF merging needs Node.js + `pdf-lib`.
 
 ---
 
@@ -39,6 +56,7 @@ Relative to the plugin root (`../..` from this skill directory):
   - `evolve-cad-plugin` — Safe protocol for ANY AI to extend this plugin during live project work.
 - **Bundled References (`./references/`):**
   - [Multi-Agent Roster, Exact Prompts & Coordination Hierarchy](./references/subagents.md)
+  - [Complete `plan_spec.json` Field Reference](./references/plan-spec-schema.md) + working examples in `../../examples/`
   - [Building Code, Parking, ADA, Utilities, Truck & `plan_spec.json` Checklists](./references/checklists.md)
   - [21 Real Architectural, Code & AutoCAD COM/PowerShell Fixes](./references/lessons-learned.md)
   - [Standalone Model-Agnostic Prompt for External AI Platforms](./references/portable-prompt.md)
@@ -63,28 +81,30 @@ Relative to the plugin root (`../..` from this skill directory):
 4. **Freeze Movable Furniture** until the user approves the Pure Architectural Package.
 
 ### Stage 2 — Parallel Multi-Agent Specialist Engineering (4 Concurrent Specialists)
-Spawn all **4 specialist subagents in parallel** (`arch-planner`, `sbc-code-auditor`, `wetzone-circulation-specialist`, `clash-qa-auditor`) via `invoke_subagent` (or run sequentially as 4 strict passes on single-agent platforms; see [references/subagents.md](./references/subagents.md)):
+Run the **4 specialists** (`arch-planner`, `sbc-code-auditor`, `wetzone-circulation-specialist`, `clash-qa-auditor`) — in parallel with your platform's subagent feature if it has one, otherwise as 4 strict sequential passes (see the Platform Contract above and [references/subagents.md](./references/subagents.md)):
 1. **`arch-planner`** — Structural grid FIRST (`0.000 m` flush columns), straight `>= 1.80 m` corridors, productive dead-end pockets, vertical GF↔FF core stacking, rear staff passageways.
 2. **`sbc-code-auditor`** — Active regional code pack audit: setbacks/overhangs, coverage, dead-end corridor (`<= 6.0 m` unsprinklered / `<= 15.0 m` NFPA 13), closed-spine fire stair (`15–20 cm` solid spine, ZERO open stairwell), 3D-consistent `UP`/`DN` arrows, direct exterior stair discharge, warehouse `1/2`-diagonal exits + separate 2-hr Fire Pump & LV Elec rooms, `1:12` ADA ramp, **OUTWARD-swinging ADA WC door**, parking math, thermal envelope, local urban identity.
 3. **`wetzone-circulation-specialist`** — `0.000 m` vertically stacked corner MEP shafts (`back-to-back` wet walls, ZERO floating boxes, ZERO mystery voids), Neufert clearances, privacy sightlines, coordinated underground tanks (`Potable` vs `Septic/Bayara >= 10.0 m`, traffic-rated `NFPA 22` Fire Tank, `IC1–ICn` clear of all door swings & wheel stops), and **Design Truck envelope + swept-path K-turn + dead-center rolling shutter alignment**.
 4. **`clash-qa-auditor`** — Synthesizes outputs into ONE `plan_spec.json` and enforces Gates 0–2.
 
 ### Stage 3 — Single-Source-of-Truth `plan_spec.json`
-Encode ALL floor geometry (walls, columns, doors, windows, shutters, shafts, elevator, stairs, ramps, fixtures, ADA circles, corridors, driveways, rooms, egress paths) into ONE `plan_spec.json` (schema in [references/checklists.md](./references/checklists.md)).
+Encode ALL floor geometry (walls, columns, doors, windows, shutters, shafts, elevator, stairs, ramps, fixtures, ADA circles, corridors, driveways, rooms, egress paths) into ONE `plan_spec.json`. Every field is documented in [references/plan-spec-schema.md](./references/plan-spec-schema.md); start from `../../examples/plan_spec.example.json`.
 - **Zero-Loophole Rule:** Both `Validate-ArchPlan.ps1` AND the CAD drafting script MUST read exclusively from `plan_spec.json`. Populate EVERY field in `project.tolerances`.
 
 ### Stage 4 — Gate 0: Blocking Mathematical Clash Validator (+ Custom `CHK15+` Hooks)
 Before sending a single entity to AutoCAD, run:
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass `
-  -File "<plugin_dir>\skills\arch-cad-workflow\scripts\Validate-ArchPlan.ps1" `
-  -SpecPath "<project>\plan_spec.json" `
-  -ReportPath "<project>\validation_report.json"
+# Windows PowerShell 5.1:
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<plugin_root>\skills\arch-cad-workflow\scripts\Validate-ArchPlan.ps1" -SpecPath "<project>\plan_spec.json" -ReportPath "<project>\validation_report.json"
+# PowerShell 7+ on any OS:
+pwsh -NoProfile -File "<plugin_root>/skills/arch-cad-workflow/scripts/Validate-ArchPlan.ps1" -SpecPath "<project>/plan_spec.json" -ReportPath "<project>/validation_report.json"
 ```
-- **HARD GATE:** Proceed to Stage 5 **ONLY IF `ARCH CLASH VALIDATION RESULT: PASS | ERRORS=0`**!
+- **HARD GATE:** Proceed to Stage 5 **ONLY IF the exit code is `0` AND the output says `ARCH CLASH VALIDATION RESULT: PASS | ERRORS=0`**. Exit code `1` = FAIL.
+- `CHK00_*` errors mean the spec itself is incomplete (missing tolerances, floors, walls, envelope, ids or door fields). Fix the spec; the geometry checks do not run until CHK00 passes.
 - Core engine enforces `CHK01`–`CHK14` AND automatically executes every active `extensions/validators/CHK*.ps1` script.
 
 ### Stage 5 — AutoCAD COM Drafting (Plans + Synced Elevation + True-Cut Section A-A + 4 Study Graphs)
+*Requires Windows + AutoCAD and command execution. Without them, skip to delivering `plan_spec.json` + `validation_report.json` (see the Platform Contract).*
 Load `./scripts/cad_helpers.ps1` (run `Get-ArchBlockExtensionPaths | ForEach-Object { . $_ }` if custom primitives exist in `extensions/blocks/`), `cad_walls_blocks.ps1`, `cad_arch_primitives.ps1`, `cad_elev_sect.ps1`, and `cad_graphs.ps1`:
 1. Never touch the user's open personal drawings; verify `IsQuiescent` first (review all 9 AutoCAD COM/PowerShell pitfalls in [references/lessons-learned.md](./references/lessons-learned.md)).
 2. Draft seamless merged walls (`Emit-MergedWalls`), solid closed-spine fire stair, Autodesk DesignCenter sanitary blocks, auto-counted Door & Window Schedule, and Coordinated Site Utilities & MEP Shafts table.
@@ -98,4 +118,4 @@ Invoke the companion **`client-clean-delivery`** skill:
 
 ### Stage 8 (Optional, Post-Approval) — Furnishing & Self-Evolution Capture
 1. **Furnishing (ONLY after user signs off Pure Architectural Package):** Insert real CAD furniture blocks, add a `CHK15_furniture_aisles.ps1` validator in `extensions/validators/` (enforcing `>= 0.75 m` aisles and zero door-swing-vs-furniture clashes), re-run Gate 0 + 1:20 tile QA.
-2. **Self-Evolution Wrap-Up:** Review `## Plugin Evolution Candidates` from all 4 subagents. If this project uncovered any reusable regional code rule, typology template, CAD primitive, `CHK15+` invariant, or engineering fix, invoke **`evolve-cad-plugin`** to upgrade the plugin cleanly for all future projects!
+2. **Self-Evolution Wrap-Up:** Review `## Plugin Evolution Candidates` from all 4 specialists. If this project uncovered any reusable regional code rule, typology template, CAD primitive, `CHK15+` invariant, or engineering fix, list them for the user and, only with their approval, follow **`evolve-cad-plugin`** to add them.

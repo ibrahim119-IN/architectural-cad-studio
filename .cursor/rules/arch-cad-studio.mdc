@@ -13,6 +13,6 @@ alwaysApply: false
 When working on architectural design, floor plans, elevations, sections, CAD drafting, or permit packages:
 1. Read `skills/arch-cad-workflow/SKILL.md` and check `extensions/codes/` + `extensions/templates/` for matching regional codes and typologies.
 2. Execute the 4 specialist engineering perspectives (`agents/arch-planner.md`, `agents/sbc-code-auditor.md`, `agents/wetzone-circulation-specialist.md`, `agents/clash-qa-auditor.md`) before drafting.
-3. Encode ALL geometry in ONE `plan_spec.json` and pass blocking Gate 0 (`skills/arch-cad-workflow/scripts/Validate-ArchPlan.ps1` -> `PASS | ERRORS=0`) before sending anything to AutoCAD.
+3. Encode ALL geometry in ONE `plan_spec.json` (field reference: `skills/arch-cad-workflow/references/plan-spec-schema.md`, examples in `examples/`) and pass blocking Gate 0 (`skills/arch-cad-workflow/scripts/Validate-ArchPlan.ps1` -> exit code 0, `PASS | ERRORS=0`) before sending anything to AutoCAD. Never report a result you did not see.
 4. Follow `skills/client-clean-delivery/SKILL.md` for 1:20 visual tile QA, zero internal version labels, and lossless vector PDF export.
-5. Whenever you discover a reusable regional code rule, typology, CAD primitive, `CHK15+` validator, or fix, follow `skills/evolve-cad-plugin/SKILL.md` to extend `extensions/` and bump `plugin.json` + `CHANGELOG.md`.
+5. Whenever you discover a reusable regional code rule, typology, CAD primitive, `CHK15+` validator, or fix, propose it to the user; only after approval follow `skills/evolve-cad-plugin/SKILL.md` to extend `extensions/`, bump the version, update `CHANGELOG.md`, and run `tests/Run-Tests.ps1`.

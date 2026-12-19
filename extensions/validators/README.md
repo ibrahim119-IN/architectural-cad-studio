@@ -20,6 +20,7 @@ When `Validate-ArchPlan.ps1` dot-sources your extension script, the following va
 
 ## Guardrails for Custom Validators
 1. **Graceful Optional Fields:** Always check `if ($null -eq $fl.your_array) { continue }` so your custom check never crashes older `plan_spec.json` files that don't include that optional array!
-2. **PowerShell 5.1 Only:** No PowerShell 7+ operators (`??`, `&&`, `?:`). Always cast `[double]` in `[Math]::Min/Max`.
+2. **Run on PowerShell 5.1 and 7+:** No PowerShell 7-only syntax (`??`, `&&`, `?:`, `Sort-Object -Stable`). Always cast `[double]` in `[Math]::Min/Max`.
 3. **Never Call `exit`:** Use `Add-Err` / `Add-Warn` and `return` so all other custom validators still run and report every defect in a single pass.
-4. **Update Index & Regression Test:** Follow `skills/evolve-cad-plugin/SKILL.md` to register your new check in `extensions/README.md`, bump `plugin.json`, log in `CHANGELOG.md`, and run Gate 0 regression checks.
+4. **Read-Only:** A validator only reads `$spec` and reports with `Add-Err` / `Add-Warn`. No network, no process launching, no file writes — validators run automatically on every user's machine (see the security review in `CONTRIBUTING.md`).
+5. **Update Index & Regression Test:** Follow `skills/evolve-cad-plugin/SKILL.md`: register your check in `extensions/README.md`, add an `examples/<name>.fail.json` it must catch, bump the version in every manifest, log in `CHANGELOG.md`, and run `tests/Run-Tests.ps1`.

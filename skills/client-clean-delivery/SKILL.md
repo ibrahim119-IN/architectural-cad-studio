@@ -23,7 +23,7 @@ Whole-sheet A1 previews hide 5 cm overlaps, backward faucets, misoriented stair 
    - Sheet 03: Synchronized Main Elevation + True-Cut Section A-A + True North & Survey Table
    - Sheet 04: 4 Architectural Design Study Graphs (Bubble Diagram, Area/Coverage Donut, Egress/Truck Flow, Massing/Identity)
    - Sheet 05: Door/Window Schedule + Coordinated Site Utilities & Stacked MEP Shafts Schedule
-2. **Inspect EVERY Tile & Final Page Visually** via `read_file` (`view_file`) against this exact checklist:
+2. **Inspect EVERY Tile & Final Page Visually** — open each image/PDF page with your platform's file or image viewer. If your platform cannot view images, ask the user to check each item below (or share screenshots) and report visual QA as NOT DONE until they confirm:
    - [ ] **Walls:** Seamless merged outlines (zero hairline cracks at L/T/X corners; columns flush inside walls).
    - [ ] **Doors:** 5 cm jambs, 4.5 cm leaf, crisp 90° arc; ADA WC door swings **OUTWARD**; zero swing-vs-wall, swing-vs-door, or swing-vs-fixture collisions; tags legible and centered clear of text.
    - [ ] **Wet Zones:** Vanity faucets on the wall edge pointing **INTO** the basin; `Ø1.50 m` ADA circle clear; zero floating shafts or unexplained empty voids behind vanities.
@@ -58,9 +58,9 @@ And verify final PDF filenames & PDF metadata (Title, Author, Subject, Creator) 
 1. Export each sheet from AutoCAD using `DWG To PDF.pc3` with vector lineweights preserved (NEVER rasterize to low-DPI JPGs!).
 2. Merge per-proposal sheets losslessly using the bundled script:
    ```powershell
-   node "<plugin_dir>\skills\arch-cad-workflow\scripts\merge_pdfs.mjs" `
+   node "<plugin_root>/skills/arch-cad-workflow/scripts/merge_pdfs.mjs" `
      "<output_dir>\<Project>_Proposal_A.pdf" `
      "<sheet00.pdf>" "<sheet01.pdf>" "<sheet02.pdf>" "<sheet03.pdf>" "<sheet04.pdf>" "<sheet05.pdf>"
    ```
-3. Open every page of the merged PDF via `read_file` to verify page order, crisp vector zoom, margins, title block cleanliness, and zero leftover version labels.
-4. Deliver clickable `file:///` links to every final PDF and DWG in the closing summary.
+3. Open every page of the merged PDF (or have the user do it, as in Gate 1) to verify page order, crisp vector zoom, margins, title block cleanliness, and zero leftover version labels.
+4. List the full path of every final PDF and DWG in the closing summary (as clickable links if your interface supports them).

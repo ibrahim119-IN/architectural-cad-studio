@@ -1,4 +1,4 @@
-﻿# V2 Reusable AutoCAD COM Architectural Library (Supports Mode = "ARCH" or "FURNISHED")
+﻿# Reusable AutoCAD COM Architectural Library (Supports Mode = "ARCH" or "FURNISHED")
 $ErrorActionPreference = "Stop"
 
 function Invoke-Retry {
@@ -41,7 +41,20 @@ function Open-OrCreateDraftDoc {
     $doc = $null
     $docs = Invoke-Retry { $acad.Documents }
     foreach ($d in $docs) {
-        if ($d.Name -eq $DocName) { $doc = $d; break }
+        if ($d.Name -eq $DocName) {
+            # Only reuse an open drawing if it is OUR output file. A same-named drawing the user
+            # has open from another folder must never be edited.
+            $openPath = ""
+            try { $openPath = [string]$d.FullName } catch {}
+            $samePath = $false
+            if ($openPath -ne "") {
+                try { $samePath = ([IO.Path]::GetFullPath($openPath) -eq [IO.Path]::GetFullPath($savePath)) } catch {}
+            }
+            if (-not $samePath) {
+                throw ("A different drawing named '{0}' is open in AutoCAD ({1}). Close it or choose another output name; the user's drawings are never modified." -f $DocName, $openPath)
+            }
+            $doc = $d; break
+        }
     }
     if ($null -eq $doc) {
         if (Test-Path $savePath) {

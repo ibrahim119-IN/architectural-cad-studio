@@ -74,6 +74,7 @@
 ---
 
 ## 3. Minimal `plan_spec.json` Schema (Single Source of Truth)
+> The complete field-by-field reference is in [plan-spec-schema.md](./plan-spec-schema.md); working examples are in `examples/` at the plugin root.
 ```json
 {
   "schema_version": "6.0",
@@ -105,11 +106,11 @@
   ]
 }
 ```
-*CRITICAL:* Never omit ANY field inside `project.tolerances` (especially `ada_toilet_clear_width_m` and `ada_toilet_clear_depth_m`), or `Validate-ArchPlan.ps1` will evaluate zero thresholds and flag false positives!
+*CRITICAL:* Every field inside `project.tolerances` is mandatory. Gate 0 refuses (with `CHK00_*` errors) a spec that has missing tolerances, no floors, a floor with no walls or no `allowed_envelope_rects`, missing/duplicate ids, or invalid door fields.
 
 ---
 
 ## 4. Client-Clean Delivery & Visual QA Gate (Stage 7)
-1. **100% Tile-by-Tile Visual Inspection:** Export overlapping A3 zoom tiles covering 100% of every floor + full A1 sheet + Elevation/Section + Graphs + Schedules; inspect EVERY page via `read_file`.
+1. **100% Tile-by-Tile Visual Inspection:** Export overlapping A3 zoom tiles covering 100% of every floor + full A1 sheet + Elevation/Section + Graphs + Schedules; inspect EVERY page (with an image/PDF viewer, or by the user).
 2. **Zero Internal Jargon Sanitization:** Grep all drawing scripts, sheet titles, table headers, title blocks, PDF metadata (`merge_pdfs.mjs`), and output filenames to verify **ZERO** occurrences of `V1..V9`, `draft`, `Validate-ArchPlan`, `14-Invariant`, or `Clash Engine`.
 3. **Standalone Multi-Page Vector PDFs:** Deliver each proposal in its own clean, standalone 6-page vector PDF (`Overview, GF Plan, FF Plan, Elevation & Section A-A + North/Coords, 4 Design Study Graphs, Engineering Schedules & Utilities`) + clean-named DWGs, and delete temporary zoom tile PDFs.

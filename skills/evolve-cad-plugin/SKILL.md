@@ -12,7 +12,9 @@ description: >-
 
 # Plugin Self-Evolution & Safe Extension Protocol (`evolve-cad-plugin`)
 
-This plugin is architected to **grow smarter with every real project** — regardless of which AI model or platform (Antigravity, Claude Code, Codex, Cursor, Gemini CLI) is running it.
+This plugin is architected to **grow smarter with every real project** — regardless of which AI model or agent platform is running it.
+
+> **User approval is mandatory.** Changing the plugin changes how every future project is checked. Never write, rename, or delete files in the plugin folder on your own initiative: first show the user exactly what you propose to add (file path + full content or a diff) and wait for an explicit "yes". New `.ps1` files are executable code that Gate 0 runs automatically — say so when you propose one.
 
 Follow this strict engineering contract whenever adding new capabilities so you **never break backward compatibility** or bloat core instructions.
 
@@ -27,7 +29,7 @@ Follow this strict engineering contract whenever adding new capabilities so you 
 | New reusable AutoCAD COM primitive or DesignCenter block wrapper (e.g., `hospital_beds.ps1`, `furniture_pack.ps1`, `parking_ramps.ps1`) | `extensions/blocks/<pack_name>.ps1` (clone `_TEMPLATE.ps1`) | **YES — Auto-loaded via `Get-ArchBlockExtensionPaths | ForEach-Object { . $_ }`!** |
 | New mathematical clash check for Gate 0 (e.g., `CHK15_furniture_aisles.ps1`, `CHK16_ramp_headroom.ps1`, `CHK17_ic_door_clearance.ps1`) | `extensions/validators/CHK<NN>_<slug>.ps1` (clone `_TEMPLATE_CHK15.ps1`) | **YES — Auto-executed by `Validate-ArchPlan.ps1`!** |
 | New field bug, architectural trap, or AutoCAD/PowerShell fix | Append numbered item to `skills/arch-cad-workflow/references/lessons-learned.md` | Referenced by all agents |
-| New specialist discipline (e.g., Structural Engineer, MEP/HVAC Specialist, Landscape/Facade Designer) | `agents/<specialist-name>.md` (copy YAML frontmatter from existing `agents/*.md`) | **YES — Auto-discovered by Antigravity!** |
+| New specialist discipline (e.g., Structural Engineer, MEP/HVAC Specialist, Landscape/Facade Designer) | `agents/<specialist-name>.md` (portable frontmatter: `name` + `description` only) + a matching copy in `adapters/antigravity/agents/` | Discovered by platforms that read `agents/`; others run it as a sequential pass |
 
 ---
 
@@ -42,7 +44,8 @@ Follow this strict engineering contract whenever adding new capabilities so you 
 
 ## 3. Step-by-Step Self-Evolution Workflow
 
-### Step A — Author the Modular Extension
+### Step A — Propose, Get Approval, Then Author the Modular Extension
+- Show the user the proposed file(s) and wait for approval (see the note at the top).
 - Copy the matching `_TEMPLATE` file in `extensions/<category>/`.
 - Fill in concrete, verifiable rules, exact dimensions/units (`meters`), citations, or deterministic PowerShell code.
 - Update `extensions/README.md` index table so every future AI immediately sees the new module.
@@ -55,22 +58,19 @@ Follow this strict engineering contract whenever adding new capabilities so you 
 2. Add a concise dated entry in `CHANGELOG.md` explaining **what was added, why (which real project triggered it), and how it was verified**.
 
 ### Step C — Mandatory Regression Verification (BLOCKING!)
-Before declaring the evolution complete, verify ZERO regressions:
-1. Validate JSON syntax of `plugin.json`:
-   ```powershell
-   Get-Content -Raw "<plugin_dir>\plugin.json" | ConvertFrom-Json | Select-Object name, displayName, version
-   ```
-2. Parse-check every `.ps1` file in `scripts/` and `extensions/` using PowerShell's AST parser (zero syntax errors!):
-   ```powershell
-   Get-ChildItem "<plugin_dir>" -Recurse -Filter "*.ps1" | ForEach-Object {
-     $errs = $null
-     [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errs)
-     if ($errs.Count -gt 0) { throw "PS_SYNTAX_ERROR in $($_.FullName): $($errs[0].Message)" }
-   }
-   Write-Output "ALL_PS1_AST_OK"
-   ```
-3. Run `Validate-ArchPlan.ps1` against the latest known-good `plan_spec.json` (if available) to verify that all core checks `CHK01`–`CHK14` AND any newly added `CHK15+` custom validators execute cleanly and return **`PASS | ERRORS=0`**!
-4. Keep external adapters in `adapters/` synchronized if the plugin version or skill list changed (or run `scripts/Export-PortableBundle.ps1` when requested).
+Run the bundled regression suite from the plugin root (works on Windows PowerShell 5.1 and PowerShell 7+):
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "<plugin_root>/tests/Run-Tests.ps1"
+# or: pwsh -NoProfile -File "<plugin_root>/tests/Run-Tests.ps1"
+```
+It checks, and must end with `ALL TESTS PASSED` and exit code `0`:
+1. Every manifest (`plugin.json`, `.claude-plugin/plugin.json`, `gemini-extension.json`, `adapters/*`) parses as JSON and carries the **same version**.
+2. Every `.ps1` in the repository parses with zero syntax errors.
+3. `AGENTS.md` and `rules/AGENTS.md` are identical, and portable `agents/*.md` keep the `name` + `description`-only frontmatter.
+4. Gate 0 returns PASS for every `examples/*.pass.json` and FAIL with the expected check id for every `examples/*.fail.json` — including any new `CHK15+` validator you added.
+
+When you add a new `CHK15+` validator, also add an `examples/<name>.fail.json` that it must catch.
+Bump `"version"` in **every** manifest listed in step 1 — the suite fails if they differ.
 
 ---
 
@@ -78,4 +78,4 @@ Before declaring the evolution complete, verify ZERO regressions:
 After evolving the plugin during a project, briefly inform the user in 2–3 lines:
 - What new capability/extension was added (with a clickable `file:///` link).
 - The new plugin version (`v1.x.y`).
-- Confirmation that AST + Gate 0 regression tests passed.
+- Confirmation that `tests/Run-Tests.ps1` passed.

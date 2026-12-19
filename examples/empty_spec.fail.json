@@ -1,0 +1,10 @@
+{
+  "project": {
+    "name": "empty"
+  },
+  "floors": [],
+  "_test": {
+    "expect": "CHK00_SPEC_NO_FLOORS",
+    "note": "An empty spec must never pass Gate 0."
+  }
+}

@@ -1,4 +1,4 @@
-﻿# V2 Elevation & Section Module (Unified Exact V2 Levels: ±0.00, +0.45, +4.95, +8.95, +10.45, +12.05)
+﻿# Elevation & Section Module (Unified Exact Levels: ±0.00, +0.45, +4.95, +8.95, +10.45, +12.05)
 
 function Add-LevelTag {
     param($MS, [double]$x, [double]$y, [string]$Val, [string]$Note = "", [bool]$RightSide = $true)
@@ -44,7 +44,7 @@ function Add-RoshanBay {
 function Draw-V2ElevAndSection {
     param($MS)
     # ==========================================================================
-    # DRAWING 3: WEST MAIN ELEVATION (UNIFIED V2 LEVELS: +0.45 / +4.95 / +8.95 / +10.45 / +12.05)
+    # DRAWING 3: WEST MAIN ELEVATION (UNIFIED LEVELS: +0.45 / +4.95 / +8.95 / +10.45 / +12.05)
     # ==========================================================================
     $ex0 = 36.00; $ey0 = 28.60
     function EX([double]$dx) { return $ex0 + $dx }
@@ -119,7 +119,7 @@ function Draw-V2ElevAndSection {
     Add-Rect $MS (EX 14.30) (EY 11.90) (EX 18.10) (EY 12.05) "A-SECT-BEYD" | Out-Null
     Add-Label $MS (EX 16.20) (EY 11.20) "STAIR PENTHOUSE\P(SET BACK)" 0.19 3.4 "A-SECT-BEYD" "ARCH_EN" 5 | Out-Null
 
-    # Datum Markers (Unified V2 Levels!)
+    # Datum Markers (Unified Levels!)
     Add-LevelTag $MS (EX 23.40) (EY 0.00)  "±0.00"  "STREET"  $true
     Add-LevelTag $MS (EX 23.40) (EY 0.45)  "+0.45"  "GF FFL"  $true
     Add-LevelTag $MS (EX 23.40) (EY 4.95)  "+4.95"  "FF FFL"  $true
@@ -146,7 +146,7 @@ function Draw-V2ElevAndSection {
     Add-Label $MS (EX 11.40) (EY 14.10) "AL-MADINAH URBAN IDENTITY (BASE +4.95 | BODY +8.95 | CROWN +10.45)" 0.28 28.0 "A-AREA-IDEN" "ARCH_EN" 5 | Out-Null
 
     # ==========================================================================
-    # DRAWING 4: LONGITUDINAL SECTION A-A (UNIFIED V2 LEVELS!)
+    # DRAWING 4: LONGITUDINAL SECTION A-A (UNIFIED LEVELS!)
     # ==========================================================================
     $sx0 = 0.00; $sy0 = -21.20
     function SX([double]$dx) { return $sx0 + $dx }

@@ -65,7 +65,7 @@ Every single pitfall below was hit during real AutoCAD 2027 commercial/mixed-use
 
 ### 12. Internal Draft/Version Jargon Leaking Into Client Deliverables
 - **Symptom:** Titles, schedules, sheet numbers, filenames, and PDF metadata showed `V5` / `V6`, `Validate-ArchPlan`, `14-Invariant Clash Engine`.
-- **Verified Fix:** Run a mandatory **Stage 7 Client-Clean Sanitization Gate** — grep all scripts and PDF metadata for version tags (`V\d`, `draft`, `Validate-ArchPlan`, `14-Invariant`), output clean standalone PDFs (`Proposal_A_*.pdf`, `Proposal_B_*.pdf`), and confirm zero leaks via `read_file` OCR verification.
+- **Verified Fix:** Run a mandatory **Stage 7 Client-Clean Sanitization Gate** — grep all scripts and PDF metadata for version tags (`V\d`, `draft`, `Validate-ArchPlan`, `14-Invariant`), output clean standalone PDFs (`Proposal_A_*.pdf`, `Proposal_B_*.pdf`), and confirm zero leaks by opening and reading every final page.
 
 ---
 

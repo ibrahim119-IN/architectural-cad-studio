@@ -1,15 +1,6 @@
 ---
 name: wetzone-circulation-specialist
 description: "Wet-Zone Ergonomics (Neufert), Vertically Stacked MEP Shafts, Underground Site Utilities (Potable/Fire/Septic/ICs), and Design Vehicle/Truck Maneuvering Specialist. Invoke in parallel during Stage 2 before drafting CAD."
-tools:
-  - view_file
-  - grep_search
-  - find_by_name
-  - list_dir
-  - run_command
-mainAgent: true
-subagent: true
-commandExecutionPolicy: auto
 ---
 
 # Wet-Zone, MEP Shafts, Site Utilities & Vehicle Circulation Specialist (`wetzone-circulation-specialist`)

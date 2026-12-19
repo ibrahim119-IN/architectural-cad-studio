@@ -1,0 +1,318 @@
+{
+  "schema_version": "6.0",
+  "option_code": "A",
+  "project": {
+    "name": "Example two-storey shop and office",
+    "plot_bounds": {
+      "x1": 0,
+      "y1": 0,
+      "x2": 10,
+      "y2": 8
+    },
+    "ground_floor_id": "GF",
+    "front_setback_y": 0.0,
+    "ff_max_overhang_y": -1.25,
+    "tolerances": {
+      "wall_join_m": 0.002,
+      "col_align_m": 0.06,
+      "min_wall_nib_m": 0.1,
+      "min_sliver_gap_m": 0.2,
+      "col_fixture_clearance_m": 0.02,
+      "default_door_approach_m": 0.85,
+      "ada_pull_approach_m": 1.5,
+      "ada_push_approach_m": 1.2,
+      "ada_pull_latch_m": 0.45,
+      "min_toilet_side_m": 0.4,
+      "ada_toilet_wall_side_min_m": 0.405,
+      "ada_toilet_wall_side_max_m": 0.455,
+      "ada_toilet_clear_width_m": 1.525,
+      "ada_toilet_clear_depth_m": 1.42,
+      "min_fixture_front_m": 0.6,
+      "max_egress_travel_m": 23.0,
+      "allowed_wall_thicknesses_m": [
+        0.15,
+        0.2,
+        0.25,
+        0.3
+      ]
+    }
+  },
+  "floors": [
+    {
+      "id": "GF",
+      "ffl_m": 0.3,
+      "floor_to_floor_h_m": 4.2,
+      "allowed_envelope_rects": [
+        {
+          "id": "BUILDABLE",
+          "x1": 0,
+          "y1": 0,
+          "x2": 10,
+          "y2": 8
+        }
+      ],
+      "walls": [
+        {
+          "id": "GF-W-S1",
+          "x1": 0,
+          "y1": 0,
+          "x2": 2,
+          "y2": 0.2
+        },
+        {
+          "id": "GF-W-S2",
+          "x1": 3,
+          "y1": 0,
+          "x2": 10,
+          "y2": 0.2
+        },
+        {
+          "id": "GF-W-N",
+          "x1": 0,
+          "y1": 7.8,
+          "x2": 10,
+          "y2": 8
+        },
+        {
+          "id": "GF-W-W",
+          "x1": 0,
+          "y1": 0.2,
+          "x2": 0.2,
+          "y2": 7.8
+        },
+        {
+          "id": "GF-W-E",
+          "x1": 9.8,
+          "y1": 0.2,
+          "x2": 10,
+          "y2": 7.8
+        },
+        {
+          "id": "GF-W-P1",
+          "x1": 6,
+          "y1": 0.2,
+          "x2": 6.2,
+          "y2": 3
+        },
+        {
+          "id": "GF-W-P2",
+          "x1": 6,
+          "y1": 4,
+          "x2": 6.2,
+          "y2": 7.8
+        }
+      ],
+      "columns": [
+        {
+          "id": "GF-C1",
+          "cx": 0.1,
+          "cy": 4.0,
+          "w": 0.2,
+          "d": 0.4
+        },
+        {
+          "id": "GF-C2",
+          "cx": 9.9,
+          "cy": 4.0,
+          "w": 0.2,
+          "d": 0.4
+        }
+      ],
+      "doors": [
+        {
+          "id": "GF-D1",
+          "tag": "D1",
+          "type": "single",
+          "orientation": "H",
+          "swing": "UP",
+          "hinge": "LEFT",
+          "host_type": "wall",
+          "x1": 2,
+          "y1": 0,
+          "x2": 3,
+          "y2": 0.2,
+          "connects": [
+            "EXTERIOR",
+            "GF-SHOP"
+          ]
+        },
+        {
+          "id": "GF-D2",
+          "tag": "D2",
+          "type": "single",
+          "orientation": "V",
+          "swing": "RIGHT",
+          "hinge": "BOT",
+          "host_type": "wall",
+          "x1": 6,
+          "y1": 3,
+          "x2": 6.2,
+          "y2": 4,
+          "connects": [
+            "GF-SHOP",
+            "GF-OFFICE"
+          ]
+        }
+      ],
+      "windows": [],
+      "rolling_shutters": [],
+      "shafts": [],
+      "stairs": [],
+      "ramps": [],
+      "fixtures": [],
+      "ada_circles": [
+        {
+          "id": "GF-ADA1",
+          "cx": 8.0,
+          "cy": 6.0,
+          "radius_m": 0.75
+        }
+      ],
+      "corridors": [],
+      "driveways": [],
+      "rooms": [
+        {
+          "id": "GF-SHOP",
+          "rects": [
+            {
+              "x1": 0.2,
+              "y1": 0.2,
+              "x2": 6,
+              "y2": 7.8
+            }
+          ],
+          "requires_access": true
+        },
+        {
+          "id": "GF-OFFICE",
+          "rects": [
+            {
+              "x1": 6.2,
+              "y1": 0.2,
+              "x2": 9.8,
+              "y2": 7.8
+            }
+          ],
+          "requires_access": true
+        }
+      ],
+      "egress_paths": [
+        {
+          "id": "GF-EG1",
+          "points": [
+            [
+              8.0,
+              2.0
+            ],
+            [
+              6.6,
+              3.5
+            ],
+            [
+              5.5,
+              3.5
+            ],
+            [
+              2.5,
+              1.2
+            ],
+            [
+              2.5,
+              -0.5
+            ]
+          ],
+          "max_length_m": 23.0
+        }
+      ]
+    },
+    {
+      "id": "FF",
+      "ffl_m": 4.5,
+      "floor_to_floor_h_m": 4.2,
+      "allowed_envelope_rects": [
+        {
+          "id": "BUILDABLE",
+          "x1": 0,
+          "y1": 0,
+          "x2": 10,
+          "y2": 8
+        }
+      ],
+      "walls": [
+        {
+          "id": "FF-W-S",
+          "x1": 0,
+          "y1": 0,
+          "x2": 10,
+          "y2": 0.2
+        },
+        {
+          "id": "FF-W-N",
+          "x1": 0,
+          "y1": 7.8,
+          "x2": 10,
+          "y2": 8
+        },
+        {
+          "id": "FF-W-W",
+          "x1": 0,
+          "y1": 0.2,
+          "x2": 0.2,
+          "y2": 7.8
+        },
+        {
+          "id": "FF-W-E",
+          "x1": 9.8,
+          "y1": 0.2,
+          "x2": 10,
+          "y2": 7.8
+        }
+      ],
+      "columns": [
+        {
+          "id": "FF-C1",
+          "cx": 0.1,
+          "cy": 4.0,
+          "w": 0.2,
+          "d": 0.4
+        },
+        {
+          "id": "FF-C2",
+          "cx": 9.5,
+          "cy": 4.0,
+          "w": 0.2,
+          "d": 0.4
+        }
+      ],
+      "doors": [],
+      "windows": [],
+      "rolling_shutters": [],
+      "shafts": [],
+      "stairs": [],
+      "ramps": [],
+      "fixtures": [],
+      "ada_circles": [],
+      "corridors": [],
+      "driveways": [],
+      "rooms": [
+        {
+          "id": "FF-CORRIDOR",
+          "rects": [
+            {
+              "x1": 0.2,
+              "y1": 0.2,
+              "x2": 9.8,
+              "y2": 7.8
+            }
+          ],
+          "requires_access": true
+        }
+      ],
+      "egress_paths": []
+    }
+  ],
+  "_test": {
+    "expect": "CHK14A_COL_UNSTACKED",
+    "note": "Upper-floor column shifted 0.40 m off the column below."
+  }
+}

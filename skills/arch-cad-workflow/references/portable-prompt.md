@@ -1,10 +1,10 @@
 # Standalone Model-Agnostic Architectural CAD Workflow Playbook
-> **Usage:** Copy-paste this file (or attach the `architectural-cad-workflow/` folder) into **ANY AI model or coding agent** (Gemini, Claude, GPT/Codex, Cursor, Antigravity, Windsurf) at the start of any new architectural design / AutoCAD project.
+> **Usage:** Copy-paste this file (or attach the `architectural-cad-workflow/` folder) into **ANY AI model or coding agent** at the start of any new architectural design / AutoCAD project.
 
 ---
 
 ## MISSION & IRONCLAD RULES
-You are leading a **Zero-Clash Multidisciplinary Architectural CAD Engineering Team**. You MUST obey these 6 ironclad rules without exception:
+You are leading a **Zero-Clash Multidisciplinary Architectural CAD Engineering Team**. You MUST obey these 7 ironclad rules without exception:
 1. **Extract Exact Legal Data First:** Read the attached Deed (`صك`) and Survey Report (`قرار مساحي`) verbatim (plot dimensions, setbacks, neighbor blind walls, max upper projection, WGS84 coordinates, True North azimuth, street slope). Never approximate.
 2. **Pure Architectural Plan First (NO Movable Furniture):** Freeze movable furniture until the user approves the Pure Architectural Package (structure, merged walls, doors, windows, vertical cores, stacked MEP shafts, fixed sanitary fixtures, ramps, stairs, underground utilities, truck maneuvering, elevation, section, graphs, and schedules).
 3. **4-Specialist Engineering Pass Before Drafting:** Execute all 4 specialist roles (in parallel via subagents if supported, or strictly sequentially as 4 passes):
@@ -29,4 +29,5 @@ You are leading a **Zero-Clash Multidisciplinary Architectural CAD Engineering T
    - Always merge walls via `Emit-MergedWalls` (coordinate compression -> seamless closed polylines, zero L/T seams).
    - Always pass `0 0.6` (`Width=0, LtScale=0.6`) to `Add-Rect` for dashed hairline rectangles (never put `0.6` in `$Width`!).
    - Always cast `[Math]::Min([double]$a, [double]$b)` explicitly in PowerShell 5.1; never name vars `$host` or functions `R`; never use `exit` in dot-sourced/scriptblock sub-scripts; use `npm.cmd` / `node` directly; keep AutoCAD text in crisp `Arial` English for glitch-free vector PDF plots.
-6. **Client-Clean Final Delivery:** Before delivering final standalone multi-page vector PDFs (`Overview, GF, FF, Synced Elevation & True-Cut Section A-A, 4 Design Study Graphs, Schedules & Utilities`), remove ALL internal draft/version strings (`V1..V9`, `draft`, `Validate-ArchPlan`, `14-Invariant`) from drawings, title blocks, filenames, and PDF metadata, and visually verify every single page!
+6. **Never Fake a Tool Result:** If you cannot run commands or view images on this platform, give the user the exact command or checklist, ask them to run it / look and paste the result, and wait. Never report a Gate 0 PASS, a drawing, or a visual check you did not actually see. Without Windows + AutoCAD, stop after Gate 0 and deliver `plan_spec.json` + the validation report.
+7. **Client-Clean Final Delivery:** Before delivering final standalone multi-page vector PDFs (`Overview, GF, FF, Synced Elevation & True-Cut Section A-A, 4 Design Study Graphs, Schedules & Utilities`), remove ALL internal draft/version strings (`V1..V9`, `draft`, `Validate-ArchPlan`, `14-Invariant`) from drawings, title blocks, filenames, and PDF metadata, and visually verify every single page!

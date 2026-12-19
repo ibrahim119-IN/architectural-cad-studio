@@ -10,8 +10,9 @@
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-AGPL%20v3-blue.svg" alt="License: AGPL v3" /></a>
-  <img src="https://img.shields.io/badge/AI%20Platforms-Antigravity%20%7C%20Claude%20Code%20%7C%20Gemini%20CLI%20%7C%20Cursor%20%7C%20Codex-0ea5e9" alt="Cross-AI Compatible" />
+  <img src="https://img.shields.io/badge/Works%20with-Any%20AI%20model%20%7C%20Any%20agent%20harness-0ea5e9" alt="Works with any AI model and any agent harness" />
   <img src="https://img.shields.io/badge/Gate%200-14%20Core%20Invariants%20%2B%20CHK15%2B%20Hooks-10b981" alt="Gate 0 Clash Validator" />
+  <img src="https://img.shields.io/badge/PowerShell-5.1%20%7C%207%2B%20(Win%20%2F%20macOS%20%2F%20Linux)-5391FE" alt="PowerShell 5.1 and 7+" />
 </p>
 
 ---
@@ -56,7 +57,9 @@ architectural-cad-studio/
 ├── AGENTS.md                          # Universal Codex / repo agent instructions
 ├── rules/AGENTS.md                    # Antigravity always-on orchestration & safety rules
 ├── assets/logo.svg                    # Vector plugin emblem
-├── agents/                            # 4 Native Specialist Subagents
+├── examples/                          # Working plan_spec.json examples (pass + deliberate clashes)
+├── tests/Run-Tests.ps1                # One-command regression suite (PowerShell 5.1 and 7+)
+├── agents/                            # 4 portable specialist definitions (name + description + prompt)
 │   ├── arch-planner.md
 │   ├── sbc-code-auditor.md
 │   ├── wetzone-circulation-specialist.md
@@ -70,37 +73,43 @@ architectural-cad-studio/
 │   ├── templates/                     # Building typologies (includes Mixed-Use Commercial/Warehouse)
 │   ├── blocks/                        # Auto-loaded PowerShell AutoCAD primitive packs
 │   └── validators/                    # Auto-discovered Gate 0 clash hooks (CHK15+)
-└── adapters/                          # Reference cross-AI adapter templates
+└── adapters/                          # Platform adapters (claude-code, gemini-cli, cursor, antigravity, universal)
 ```
 
 ---
 
-## Quick Start Across AI Platforms
+## Quick Start — Any AI Model, Any Agent Harness
 
-### 1. Google Antigravity (Native Plugin)
-Clone directly into your Antigravity plugins directory:
+The plugin is plain Markdown instructions + PowerShell/Node scripts. Nothing in it depends on a specific AI product: every step that needs a capability (subagents, running commands, viewing images, web search, AutoCAD) says what to do when the platform does not have it — including asking you to run a command and paste the output. The workflow never treats a check as passed unless the output was actually seen.
+
+```bash
+git clone https://github.com/ibrahim119-IN/architectural-cad-studio.git
+```
+
+### Any model or harness (chat apps, coding agents, multi-agent frameworks)
+Give the model [`adapters/universal/PORTABLE_BOOTSTRAP.md`](adapters/universal/PORTABLE_BOOTSTRAP.md) and the path of the cloned folder (or attach the files). That is all it needs.
+
+### Platforms that load plugins, extensions or rules automatically
+| Platform type | What it reads |
+| :--- | :--- |
+| Plugin-based agents with `.claude-plugin/` support | `.claude-plugin/plugin.json` → `skills/` + `agents/` |
+| Gemini CLI extensions | `gemini-extension.json` → `rules/AGENTS.md` (`gemini extensions link ./architectural-cad-studio`) |
+| Cursor | `.cursor/rules/arch-cad-studio.mdc` (open the repository, or copy the file into your project) |
+| Repository-reading agents (e.g. Codex) | `AGENTS.md` at the repository root |
+| Google Antigravity | Export a bundle with Antigravity's agent tool lists, straight into the plugins folder: |
+
 ```powershell
-git clone https://github.com/ibrahim119-IN/architectural-cad-studio.git "$env:USERPROFILE\.gemini\config\plugins\arch-cad-studio"
-```
-All **3 skills**, **4 native specialist subagents**, and **`rules/AGENTS.md`** activate automatically.
-
-### 2. Claude Code
-```bash
-git clone https://github.com/ibrahim119-IN/architectural-cad-studio.git
-claude --plugin-dir ./architectural-cad-studio
+./skills/arch-cad-workflow/scripts/Export-PortableBundle.ps1 -Target antigravity -TargetDir "$env:USERPROFILE\.gemini\config\plugins\arch-cad-studio"
 ```
 
-### 3. Gemini CLI
-```bash
-git clone https://github.com/ibrahim119-IN/architectural-cad-studio.git
-gemini extensions link ./architectural-cad-studio
+### Try Gate 0 in 10 seconds
+```powershell
+# Windows (built-in PowerShell 5.1)
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File skills/arch-cad-workflow/scripts/Validate-ArchPlan.ps1 -SpecPath examples/plan_spec.example.json
+# Any OS with PowerShell 7+
+pwsh -NoProfile -File skills/arch-cad-workflow/scripts/Validate-ArchPlan.ps1 -SpecPath examples/column_in_door_swing.fail.json
 ```
-
-### 4. Cursor IDE
-Copy `.cursor/rules/arch-cad-studio.mdc` into your project workspace (or open this repository directly).
-
-### 5. OpenAI Codex / ChatGPT / Claude / LangGraph / CrewAI
-Pass [`adapters/universal/PORTABLE_BOOTSTRAP.md`](adapters/universal/PORTABLE_BOOTSTRAP.md) along with the cloned repository path.
+Exit code `0` = PASS, `1` = FAIL. The full `plan_spec.json` field reference is in [`skills/arch-cad-workflow/references/plan-spec-schema.md`](skills/arch-cad-workflow/references/plan-spec-schema.md).
 
 ---
 
@@ -117,13 +126,17 @@ Any engineer or AI agent can expand `arch-cad-studio` cleanly without touching c
 
 ---
 
-## Requirements (For Automated AutoCAD Drafting & PDF Merge)
-- **Mathematical Gate 0 (`Validate-ArchPlan.ps1`):** Windows PowerShell 5.1+ (zero external dependencies).
+## Requirements
+- **Mathematical Gate 0 (`Validate-ArchPlan.ps1`):** Windows PowerShell 5.1 (built into Windows) or PowerShell 7+ on Windows, macOS or Linux. Zero external dependencies.
 - **AutoCAD COM Drafting Scripts (`cad_*.ps1`):** Windows + Autodesk AutoCAD (tested on AutoCAD 2027).
 - **Lossless Multi-Page Vector PDF Merger (`merge_pdfs.mjs`):** Node.js + `pdf-lib` (`npm install pdf-lib`).
+- **No AutoCAD?** The workflow stops after Gate 0 and hands you a validated `plan_spec.json` + report to draft in any CAD tool.
+
+## Security
+`extensions/validators/*.ps1` and `extensions/blocks/*.ps1` run automatically. Only install the plugin from a source you trust, and review any `.ps1` you add or receive in a pull request (see [`CONTRIBUTING.md`](CONTRIBUTING.md#security-review-for-code-contributions-maintainers)). The self-evolution skill only changes plugin files after you approve the exact change.
 
 ---
 
 ## Contributing
 
-Contributions from architects, civil/MEP engineers, and AI builders are warmly welcome! Read [`CONTRIBUTING.md`](CONTRIBUTING.md) and submit a Pull Request to share your regional building codes, typology playbooks, CAD block packs, or `CHK15+` validators with engineers worldwide.
+Contributions from architects, civil/MEP engineers, and AI builders are warmly welcome! Read [`CONTRIBUTING.md`](CONTRIBUTING.md), run `tests/Run-Tests.ps1`, and submit a Pull Request to share your regional building codes, typology playbooks, CAD block packs, or `CHK15+` validators with engineers worldwide.

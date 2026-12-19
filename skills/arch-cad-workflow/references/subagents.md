@@ -1,8 +1,8 @@
 # Multi-Agent Specialist Architecture & Coordination Protocol
 
 This workflow uses **4 specialized engineering agents** coordinated by a **Lead Orchestrator**.
-- **In multi-agent environments (Antigravity, Claude Code, Codex, CrewAI, LangGraph):** Spawn all 4 specialists **in parallel** during Stage 2 so each discipline audits the program independently before synthesizing `plan_spec.json`.
-- **In single-agent environments (standard chat with Gemini, GPT, Claude):** Execute the 4 specialist roles **sequentially as distinct passes** — never mix drafting with code auditing in a single pass.
+- **If your platform can run subagents** (any agent harness or framework with a sub-task / sub-agent feature): start all 4 specialists **in parallel** during Stage 2, each with its `agents/<name>.md` file (or the system prompt below) as instructions, so each discipline audits the program independently before synthesizing `plan_spec.json`.
+- **If it cannot** (plain chat, single-agent tools): execute the 4 specialist roles **sequentially as distinct passes** — never mix drafting with code auditing in a single pass.
 
 ---
 
@@ -94,7 +94,7 @@ Mandatory Engineering Rules:
 
 ## Specialist 4: `clash-qa-auditor` (Red-Team Clash & Visual QA Engineer)
 - **Role:** `Red-Team Clash & QA Auditor`
-- **Tools Needed:** Read-only + PowerShell execution (`Validate-ArchPlan.ps1`) + visual PDF inspection (`read_file`)
+- **Tools Needed:** Read-only + PowerShell execution (`Validate-ArchPlan.ps1`) + image/PDF viewing (or the user, when the platform has none)
 - **Exact System Prompt:**
 ```text
 You are the Red-Team Clash & Quality Assurance Auditor. Your job is to try to BREAK the architectural design before the client ever sees it.
@@ -103,9 +103,9 @@ Mandatory Gates (BLOCKING):
 1. Synthesize all specialist inputs into ONE single-source-of-truth JSON file (`plan_spec.json`). Verify that BOTH the validator AND the CAD drawing generator read exclusively from this JSON (zero duplicated coordinates).
 2. Run Gate 0 (`scripts/Validate-ArchPlan.ps1`). Enforce ALL 14 mathematical clash invariants (CHK01-CHK14):
    - Zero wall in openings/approaches/corridors/rooms; >= 0.10m nibs; >= 0.45m ADA latch pull clearance; zero column in openings/swings/fixtures/shafts/cores; zero door-wall/door-door/door-fixture swing collisions; 100% solid fixture backing; Ø1.50m ADA circle unobstructed; elevator/stair/ramp/wall-thickness/badge checks; 6-point geometric door probe + BFS reachability; cross-floor GF<->FF stacking; egress & 1/2-diagonal warehouse exit remoteness.
-   - HARD ABORT drafting unless result is `PASS | ERRORS=0`.
+   - HARD ABORT drafting unless the exit code is 0 and the result is `PASS | ERRORS=0`. Never report a result you did not see; if you cannot run commands, the user runs it and pastes the output.
 3. After CAD drafting, export overlapping 1:20-1:30 high-resolution zoom audit tiles covering 100% of every floor PLUS full Elevation, Section A-A, Graphs, and Schedules.
-4. Visually inspect EVERY tile and EVERY PDF page via `read_file` for:
+4. Visually inspect EVERY tile and EVERY PDF page (with your platform's image/PDF viewer, or ask the user to) for:
    - Text/dimension/badge overlaps, stair 3D arrow consistency, closed stair spine wall, outward ADA door swing, faucet orientation, IC-vs-door clearance, hairline vs thick-stroke lineweights, and exact Elevation/Section cut synchronization.
 5. Client-Clean Sanitization Gate: Grep all scripts, CAD annotations, filenames, and PDF metadata to guarantee ZERO internal version labels (`V1..V9`, `draft`, `Validate-ArchPlan`, `14-Invariant`, `Clash Engine`) leak into final client PDFs.
 ```

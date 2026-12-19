@@ -16,8 +16,17 @@ if (-not (Test-Path $SpecPath)) {
     exit 2
 }
 
-$spec = Get-Content -Raw -Encoding UTF8 $SpecPath | ConvertFrom-Json
-$tol  = $spec.project.tolerances
+try {
+    $spec = Get-Content -Raw -Encoding UTF8 $SpecPath | ConvertFrom-Json
+} catch {
+    Write-Output "======================================================================"
+    Write-Output "ARCH CLASH VALIDATION RESULT: FAIL | ERRORS=1 | WARNINGS=0 | EXTENSIONS=0"
+    Write-Output "======================================================================"
+    Write-Output ("  [ERROR] [CHK00_SPEC_INVALID_JSON] [SPEC] {0} -> {1}" -f $SpecPath, $_.Exception.Message)
+    exit 1
+}
+$tol  = $null
+if ($null -ne $spec -and $null -ne $spec.project) { $tol = $spec.project.tolerances }
 $errors   = New-Object System.Collections.ArrayList
 $warnings = New-Object System.Collections.ArrayList
 
@@ -307,8 +316,186 @@ function Get-DoorGeometry($d) {
 }
 
 # ==============================================================================
+# SUMMARY & REPORT OUTPUT (shared by the CHK00 early exit and the normal run)
+# ==============================================================================
+$loadedExtensions = New-Object System.Collections.ArrayList
+function Complete-Validation {
+    $status = if ($errors.Count -eq 0) { "PASS" } else { "FAIL" }
+    $summary = [PSCustomObject]@{
+        status            = $status
+        spec_path         = $SpecPath
+        total_errors      = $errors.Count
+        total_warns       = $warnings.Count
+        extensions_loaded = @($loadedExtensions)
+        errors            = $errors
+        warnings          = $warnings
+    }
+    if ($ReportPath -ne "") {
+        $summary | ConvertTo-Json -Depth 8 | Set-Content -Encoding UTF8 $ReportPath
+    }
+    Write-Output "======================================================================"
+    Write-Output ("ARCH CLASH VALIDATION RESULT: {0} | ERRORS={1} | WARNINGS={2} | EXTENSIONS={3}" -f $status, $errors.Count, $warnings.Count, $loadedExtensions.Count)
+    Write-Output "======================================================================"
+    foreach ($e in $errors) {
+        Write-Output ("  [ERROR] [{0}] [{1}] {2} -> {3}" -f $e.check_id, $e.floor, $e.entities, $e.message)
+    }
+    foreach ($w in $warnings) {
+        Write-Output ("  [WARN]  [{0}] [{1}] {2} -> {3}" -f $w.check_id, $w.floor, $w.entities, $w.message)
+    }
+    # Exit code is the machine-readable gate for any harness: 0 = PASS, 1 = FAIL.
+    if ($errors.Count -gt 0) { exit 1 }
+    exit 0
+}
+
+# ==============================================================================
+# CHECK 00: SPEC COMPLETENESS GATE (runs BEFORE any geometry check)
+# An empty or incomplete plan_spec.json must never PASS Gate 0.
+# ==============================================================================
+function Test-HasProp($Obj, [string]$Name) {
+    return ($null -ne $Obj -and $null -ne $Obj.PSObject.Properties[$Name] -and $null -ne $Obj.$Name)
+}
+function Test-IsNumber($v) {
+    if ($null -eq $v) { return $false }
+    $d = 0.0
+    return [double]::TryParse([string]$v, [System.Globalization.NumberStyles]::Float, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$d)
+}
+function Test-RectFields($Obj, [string]$CheckId, [string]$Floor, [string]$Label) {
+    foreach ($k in @("x1", "y1", "x2", "y2")) {
+        if (-not (Test-IsNumber $Obj.$k)) {
+            Add-Err $CheckId $Floor $Label ("Missing or non-numeric '{0}'." -f $k)
+            return $false
+        }
+    }
+    if ([double]$Obj.x2 -le [double]$Obj.x1 -or [double]$Obj.y2 -le [double]$Obj.y1) {
+        Add-Err $CheckId $Floor $Label "Rectangle must satisfy x2 > x1 and y2 > y1."
+        return $false
+    }
+    return $true
+}
+
+$requiredTolerances = @(
+    "wall_join_m", "col_align_m", "min_wall_nib_m", "min_sliver_gap_m",
+    "col_fixture_clearance_m", "default_door_approach_m",
+    "ada_pull_approach_m", "ada_push_approach_m", "ada_pull_latch_m",
+    "min_toilet_side_m", "ada_toilet_wall_side_min_m", "ada_toilet_wall_side_max_m",
+    "ada_toilet_clear_width_m", "ada_toilet_clear_depth_m",
+    "min_fixture_front_m", "max_egress_travel_m", "allowed_wall_thicknesses_m"
+)
+
+if (-not (Test-HasProp $spec "project")) {
+    Add-Err "CHK00_SPEC_NO_PROJECT" "SPEC" "project" "Spec has no 'project' object."
+} elseif ($null -eq $tol) {
+    Add-Err "CHK00_SPEC_NO_TOLERANCES" "SPEC" "project.tolerances" "Spec has no 'project.tolerances' object."
+} else {
+    foreach ($k in $requiredTolerances) {
+        if (-not (Test-HasProp $tol $k)) {
+            Add-Err "CHK00_SPEC_TOLERANCE_MISSING" "SPEC" "project.tolerances.$k" "Required tolerance is missing (every field is mandatory; see references/plan-spec-schema.md)."
+        } elseif ($k -eq "allowed_wall_thicknesses_m") {
+            if (@($tol.$k).Count -eq 0) { Add-Err "CHK00_SPEC_TOLERANCE_MISSING" "SPEC" "project.tolerances.$k" "List of allowed wall thicknesses is empty." }
+        } elseif (-not (Test-IsNumber $tol.$k) -or [double]$tol.$k -le 0) {
+            Add-Err "CHK00_SPEC_TOLERANCE_INVALID" "SPEC" "project.tolerances.$k" "Tolerance must be a positive number."
+        }
+    }
+}
+
+$specFloors = @()
+if (Test-HasProp $spec "floors") { $specFloors = @($spec.floors) }
+if ($specFloors.Count -eq 0) {
+    Add-Err "CHK00_SPEC_NO_FLOORS" "SPEC" "floors" "Spec contains no floors - nothing would be validated."
+}
+$seenFloorIds = @{}
+foreach ($fl in $specFloors) {
+    $fid = if (Test-HasProp $fl "id") { [string]$fl.id } else { "" }
+    if ([string]::IsNullOrWhiteSpace($fid)) {
+        Add-Err "CHK00_FLOOR_NO_ID" "SPEC" "floors[]" "Every floor needs a non-empty 'id' (e.g. GF, FF, B1, F2)."
+        continue
+    }
+    if ($seenFloorIds.ContainsKey($fid)) { Add-Err "CHK00_FLOOR_DUP_ID" $fid $fid "Duplicate floor id." }
+    $seenFloorIds[$fid] = $true
+
+    if (-not (Test-HasProp $fl "walls") -or @($fl.walls).Count -eq 0) {
+        Add-Err "CHK00_FLOOR_NO_WALLS" $fid "walls" "Floor has no walls - nothing would be validated."
+    }
+    if (-not (Test-HasProp $fl "allowed_envelope_rects") -or @($fl.allowed_envelope_rects).Count -eq 0) {
+        Add-Err "CHK00_FLOOR_NO_ENVELOPE" $fid "allowed_envelope_rects" "Floor needs at least one buildable envelope rect (plot minus setbacks)."
+    } else {
+        foreach ($er in $fl.allowed_envelope_rects) { $null = Test-RectFields $er "CHK00_ENVELOPE_RECT" $fid "allowed_envelope_rects" }
+    }
+
+    $seenIds = @{}
+    $groups = @(
+        @{ name = "walls";            rect = $true },
+        @{ name = "doors";            rect = $true },
+        @{ name = "windows";          rect = $true },
+        @{ name = "rolling_shutters"; rect = $true },
+        @{ name = "shafts";           rect = $true },
+        @{ name = "driveways";        rect = $true },
+        @{ name = "ramps";            rect = $true },
+        @{ name = "columns";          rect = $false },
+        @{ name = "fixtures";         rect = $false },
+        @{ name = "stairs";           rect = $false },
+        @{ name = "rooms";            rect = $false },
+        @{ name = "corridors";        rect = $false },
+        @{ name = "ada_circles";      rect = $false },
+        @{ name = "egress_paths";     rect = $false }
+    )
+    foreach ($g in $groups) {
+        if (-not (Test-HasProp $fl $g.name)) { continue }
+        foreach ($item in @($fl.($g.name))) {
+            $iid = if (Test-HasProp $item "id") { [string]$item.id } else { "" }
+            if ([string]::IsNullOrWhiteSpace($iid)) {
+                Add-Err "CHK00_ITEM_NO_ID" $fid $g.name "Every element needs a non-empty 'id'."
+                continue
+            }
+            if ($seenIds.ContainsKey($iid)) { Add-Err "CHK00_ITEM_DUP_ID" $fid $iid ("Duplicate element id on this floor (also used in '{0}')." -f $seenIds[$iid]) }
+            $seenIds[$iid] = $g.name
+            if ($g.rect) { $null = Test-RectFields $item "CHK00_ITEM_BAD_RECT" $fid ("{0}.{1}" -f $g.name, $iid) }
+        }
+    }
+    foreach ($col in @($fl.columns)) {
+        if ($null -eq $col) { continue }
+        foreach ($k in @("cx", "cy", "w", "d")) {
+            if (-not (Test-IsNumber $col.$k)) { Add-Err "CHK00_COLUMN_FIELDS" $fid $col.id ("Column needs numeric '{0}'." -f $k) }
+        }
+    }
+    foreach ($d in @($fl.doors)) {
+        if ($null -eq $d) { continue }
+        if ($d.orientation -ne "H" -and $d.orientation -ne "V") {
+            Add-Err "CHK00_DOOR_FIELDS" $fid $d.id "Door 'orientation' must be H or V."
+            continue
+        }
+        $types = @("single", "double", "gate", "sliding", "portal")
+        if ($types -notcontains [string]$d.type) {
+            Add-Err "CHK00_DOOR_FIELDS" $fid $d.id ("Door 'type' must be one of: {0}." -f ($types -join ", "))
+            continue
+        }
+        if ($d.type -eq "sliding" -or $d.type -eq "portal") { continue }
+        if ($d.orientation -eq "H" -and $d.swing -ne "UP" -and $d.swing -ne "DOWN") {
+            Add-Err "CHK00_DOOR_FIELDS" $fid $d.id "Horizontal door 'swing' must be UP or DOWN."
+        }
+        if ($d.orientation -eq "V" -and $d.swing -ne "LEFT" -and $d.swing -ne "RIGHT") {
+            Add-Err "CHK00_DOOR_FIELDS" $fid $d.id "Vertical door 'swing' must be LEFT or RIGHT."
+        }
+        if ($d.type -eq "single") {
+            if ($d.orientation -eq "H" -and $d.hinge -ne "LEFT" -and $d.hinge -ne "RIGHT") {
+                Add-Err "CHK00_DOOR_FIELDS" $fid $d.id "Horizontal single door 'hinge' must be LEFT or RIGHT."
+            }
+            if ($d.orientation -eq "V" -and $d.hinge -ne "TOP" -and $d.hinge -ne "BOT") {
+                Add-Err "CHK00_DOOR_FIELDS" $fid $d.id "Vertical single door 'hinge' must be TOP or BOT."
+            }
+        }
+    }
+}
+
+if ($errors.Count -gt 0) {
+    # Geometry checks on an incomplete spec would produce misleading results.
+    Complete-Validation
+}
+
+# ==============================================================================
 # RUN PER-FLOOR INVARIANTS (CHECKS 1..13)
 # ==============================================================================
+$groundFloorId = if (Test-HasProp $spec.project "ground_floor_id") { [string]$spec.project.ground_floor_id } else { "GF" }
 $floorsById = @{}
 foreach ($fl in $spec.floors) {
     $floorsById[$fl.id] = $fl
@@ -642,6 +829,9 @@ foreach ($fl in $spec.floors) {
                 Add-Err "CHK09E_TOILET_FRONT_WALL" $fid $fx.id ("Wall intrudes into {0:N2}m toilet front knee space!" -f $frontD)
             }
             # ADA 604.3.1 Clear Floor Space (1.525m W x 1.42m D from rear wall)
+            if ($fx.is_ada -and $fx.wall_face -ne "TOP") {
+                Add-Warn "CHK09E_ADA_NOT_CHECKED" $fid $fx.id ("ADA transfer-space check currently supports wall_face=TOP only (got '{0}'); verify this toilet manually or add a CHK15+ extension." -f $fx.wall_face)
+            }
             if ($fx.is_ada) {
                 $adaW = [double]$tol.ada_toilet_clear_width_m
                 $adaD = [double]$tol.ada_toilet_clear_depth_m
@@ -903,13 +1093,13 @@ foreach ($fl in $spec.floors) {
         }
         if ($probeOk) { Add-Edge $rA $rB }
     }
-    # Connect elevator & stair entry seeds on FF
-    if ($fid -eq "FF") {
+    # Upper/lower floors are entered from the vertical core (stair/elevator/corridor rooms)
+    if ($fid -ne $groundFloorId) {
         foreach ($rm in $fl.rooms) {
-            if ($rm.id -match "STAIR|CORRIDOR") { Add-Edge "VERTICAL_CORE" $rm.id }
+            if ($rm.id -match "STAIR|CORRIDOR|ELEV|CORE") { Add-Edge "VERTICAL_CORE" $rm.id }
         }
     }
-    $startNode = if ($fid -eq "GF") { "EXTERIOR" } else { "VERTICAL_CORE" }
+    $startNode = if ($fid -eq $groundFloorId) { "EXTERIOR" } else { "VERTICAL_CORE" }
     $visited = New-Object System.Collections.Generic.HashSet[string]
     $qBfs = New-Object System.Collections.Generic.Queue[string]
     $null = $visited.Add($startNode); $qBfs.Enqueue($startNode)
@@ -966,8 +1156,8 @@ foreach ($fl in $spec.floors) {
             Add-Err "CHK14D_EGRESS_TOO_LONG" $fid $ep.id ("Actual egress path {0:N2}m exceeds SBC max {1:N2}m!" -f $len, $ep.max_length_m)
         }
     }
-    # Warehouse 1/2 diagonal exit remoteness check (GF)
-    if ($fid -eq "GF") {
+    # Warehouse 1/2 diagonal exit remoteness check (ground floor)
+    if ($fid -eq $groundFloorId) {
         $feDoors = @($fl.doors | Where-Object { $_.tag -match "^FE[12]$" })
         if ($feDoors.Count -eq 2) {
             $c1x = ($feDoors[0].x1 + $feDoors[0].x2) * 0.5; $c1y = ($feDoors[0].y1 + $feDoors[0].y2) * 0.5
@@ -977,7 +1167,7 @@ foreach ($fl in $spec.floors) {
             if ($null -ne $whEnv) {
                 $diag = [Math]::Sqrt(($whEnv.x2 - $whEnv.x1) * ($whEnv.x2 - $whEnv.x1) + ($whEnv.y2 - $whEnv.y1) * ($whEnv.y2 - $whEnv.y1))
                 if ($distFE -lt ($diag * 0.5)) {
-                    Add-Err "CHK14D_WH_EXIT_SEP" "GF" "FE1 vs FE2" ("Warehouse exits {0:N2}m apart < 1/2 diagonal ({1:N2}m) SBC 1007.1.1!" -f $distFE, ($diag * 0.5))
+                    Add-Err "CHK14D_WH_EXIT_SEP" $fid "FE1 vs FE2" ("Warehouse exits {0:N2}m apart < 1/2 diagonal ({1:N2}m) SBC 1007.1.1!" -f $distFE, ($diag * 0.5))
                 }
             }
         }
@@ -985,10 +1175,26 @@ foreach ($fl in $spec.floors) {
 }
 
 # ==============================================================================
-# CHECK 14A & 14B: CROSS-FLOOR VERTICAL ALIGNMENT (GF <-> FF)
+# CHECK 14A & 14B: CROSS-FLOOR VERTICAL ALIGNMENT (every lower <-> upper floor pair)
 # ==============================================================================
-if ($floorsById.ContainsKey("GF") -and $floorsById.ContainsKey("FF")) {
-    $gf = $floorsById["GF"]; $ff = $floorsById["FF"]
+# Order floors by ffl_m (stable insertion sort: PowerShell 5.1 has no Sort-Object -Stable).
+# Floors without ffl_m keep their file order.
+$orderedFloors = New-Object System.Collections.ArrayList
+foreach ($f in @($spec.floors)) {
+    $key = if (Test-IsNumber $f.ffl_m) { [double]$f.ffl_m } else { $null }
+    $pos = $orderedFloors.Count
+    if ($null -ne $key) {
+        while ($pos -gt 0) {
+            $prev = $orderedFloors[$pos - 1]
+            $pk = if (Test-IsNumber $prev.ffl_m) { [double]$prev.ffl_m } else { $null }
+            if ($null -ne $pk -and $pk -gt $key) { $pos-- } else { break }
+        }
+    }
+    $orderedFloors.Insert($pos, $f)
+}
+for ($fi = 0; $fi -lt $orderedFloors.Count - 1; $fi++) {
+    $gf = $orderedFloors[$fi]; $ff = $orderedFloors[$fi + 1]
+    $pairLabel = "$($gf.id)<->$($ff.id)"
     $cTol = [double]$tol.col_align_m
     foreach ($fc in $ff.columns) {
         $matched = $false
@@ -997,7 +1203,7 @@ if ($floorsById.ContainsKey("GF") -and $floorsById.ContainsKey("FF")) {
             if ($d -le $cTol) { $matched = $true; break }
         }
         if (-not $matched) {
-            Add-Err "CHK14A_COL_UNSTACKED" "GF<->FF" $fc.id ("FF column ({0:N3},{1:N3}) has NO matching GF column below within {2:N2}m!" -f $fc.cx, $fc.cy, $cTol)
+            Add-Err "CHK14A_COL_UNSTACKED" $pairLabel $fc.id ("Column ({0:N3},{1:N3}) on {2} has NO matching column on {3} below within {4:N2}m!" -f $fc.cx, $fc.cy, $ff.id, $gf.id, $cTol)
         }
     }
     foreach ($fsh in $ff.shafts) {
@@ -1010,14 +1216,14 @@ if ($floorsById.ContainsKey("GF") -and $floorsById.ContainsKey("FF")) {
             }
         }
         if (-not $matched) {
-            Add-Err "CHK14B_SHAFT_UNSTACKED" "GF<->FF" $fsh.id "FF MEP shaft does not stack directly over matching GF shaft!"
+            Add-Err "CHK14B_SHAFT_UNSTACKED" $pairLabel $fsh.id ("MEP shaft on {0} does not stack directly over a matching shaft (same stack_id) on {1}!" -f $ff.id, $gf.id)
         }
     }
     if ($null -ne $gf.elevator -and $null -ne $ff.elevator) {
         $dx = [Math]::Abs($gf.elevator.shaft_clear.x1 - $ff.elevator.shaft_clear.x1) + [Math]::Abs($gf.elevator.shaft_clear.x2 - $ff.elevator.shaft_clear.x2)
         $dy = [Math]::Abs($gf.elevator.shaft_clear.y1 - $ff.elevator.shaft_clear.y1) + [Math]::Abs($gf.elevator.shaft_clear.y2 - $ff.elevator.shaft_clear.y2)
         if ($dx -gt 0.02 -or $dy -gt 0.02) {
-            Add-Err "CHK14B_ELEV_UNSTACKED" "GF<->FF" "ELEVATOR" "GF and FF elevator shafts are misaligned!"
+            Add-Err "CHK14B_ELEV_UNSTACKED" $pairLabel "ELEVATOR" ("Elevator shafts on {0} and {1} are misaligned!" -f $gf.id, $ff.id)
         }
     }
 }
@@ -1025,7 +1231,6 @@ if ($floorsById.ContainsKey("GF") -and $floorsById.ContainsKey("FF")) {
 # ==============================================================================
 # CUSTOM PLUGIN VALIDATOR EXTENSIONS (CHK15+ AUTO-DISCOVERY)
 # ==============================================================================
-$loadedExtensions = New-Object System.Collections.ArrayList
 $resolvedExtDir = $ExtensionsDir
 if ([string]::IsNullOrWhiteSpace($resolvedExtDir) -and $PSScriptRoot) {
     $candidateExtDir = Join-Path $PSScriptRoot "..\..\..\extensions\validators"
@@ -1048,29 +1253,4 @@ if (-not [string]::IsNullOrWhiteSpace($resolvedExtDir) -and (Test-Path $resolved
 # ==============================================================================
 # SUMMARY & REPORT OUTPUT
 # ==============================================================================
-$status = if ($errors.Count -eq 0) { "PASS" } else { "FAIL" }
-$summary = [PSCustomObject]@{
-    status            = $status
-    spec_path         = $SpecPath
-    total_errors      = $errors.Count
-    total_warns       = $warnings.Count
-    extensions_loaded = @($loadedExtensions)
-    errors            = $errors
-    warnings          = $warnings
-}
-
-if ($ReportPath -ne "") {
-    $summary | ConvertTo-Json -Depth 8 | Set-Content -Encoding UTF8 $ReportPath
-}
-
-Write-Output "======================================================================"
-Write-Output ("ARCH CLASH VALIDATION RESULT: {0} | ERRORS={1} | WARNINGS={2} | EXTENSIONS={3}" -f $status, $errors.Count, $warnings.Count, $loadedExtensions.Count)
-Write-Output "======================================================================"
-foreach ($e in $errors) {
-    Write-Output ("  [ERROR] [{0}] [{1}] {2} -> {3}" -f $e.check_id, $e.floor, $e.entities, $e.message)
-}
-foreach ($w in $warnings) {
-    Write-Output ("  [WARN]  [{0}] [{1}] {2} -> {3}" -f $w.check_id, $w.floor, $w.entities, $w.message)
-}
-
-if ($errors.Count -gt 0) { throw ("ARCH_CLASH_VALIDATION_FAILED: {0} error(s) detected." -f $errors.Count) }
+Complete-Validation

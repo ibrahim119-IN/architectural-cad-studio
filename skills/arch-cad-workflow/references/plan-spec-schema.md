@@ -1,0 +1,102 @@
+# `plan_spec.json` — Complete Field Reference
+
+`plan_spec.json` is the single source of truth read by both Gate 0 (`Validate-ArchPlan.ps1`) and the CAD drafting scripts.
+Start from [`examples/plan_spec.example.json`](../../../examples/plan_spec.example.json) (a two-storey shop + office that passes Gate 0) and extend it.
+
+## Conventions
+- **Units:** meters. **Axes:** plan X to the right, plan Y up (north of the drawing), origin anywhere you like.
+- **Rect:** an object with `x1, y1, x2, y2` where `x2 > x1` and `y2 > y1` (axis-aligned bounding box).
+- **ids:** every element needs an `id` that is unique on its floor. Floor ids must be unique in the file.
+- Unknown keys are ignored, so you can store your own metadata (e.g. `"_notes"`).
+
+## Top Level
+| Field | Required | Meaning |
+| :--- | :--- | :--- |
+| `schema_version` | recommended | `"6.0"` |
+| `option_code` | optional | Proposal letter, e.g. `"A"`, `"B"` |
+| `project` | **yes** | See below |
+| `floors` | **yes** | Non-empty array of floors |
+
+## `project`
+| Field | Required | Meaning |
+| :--- | :--- | :--- |
+| `name`, `deed`, `survey` | optional | Labels / document references |
+| `plot_bounds` | recommended | Rect of the legal plot |
+| `ground_floor_id` | optional | Floor entered from `EXTERIOR` (default `"GF"`). All other floors are entered from the vertical core. |
+| `front_setback_y` | optional | Y of the front setback line (informational) |
+| `ff_max_overhang_y` | needed if any window has `roshan_depth_m` | Lowest Y a projecting Roshan/bay may reach (CHK14C) |
+| `tolerances` | **yes — every field below** | Thresholds used by the checks |
+
+### `project.tolerances` (all mandatory, positive numbers)
+| Field | Typical | Used by |
+| :--- | :--- | :--- |
+| `wall_join_m` | `0.002` | wall merging |
+| `col_align_m` | `0.06` | CHK14A column stacking between floors |
+| `min_wall_nib_m` | `0.10` | CHK03 solid wall on both sides of an opening |
+| `min_sliver_gap_m` | `0.20` | sliver detection |
+| `col_fixture_clearance_m` | `0.02` | CHK05 column vs fixture |
+| `default_door_approach_m` | `0.85` | CHK02 clear approach on both sides of a door |
+| `ada_pull_approach_m` / `ada_push_approach_m` | `1.50` / `1.20` | CHK02 for `is_ada` doors |
+| `ada_pull_latch_m` | `0.45` | CHK02 pull-side latch clearance |
+| `min_toilet_side_m` | `0.40` | CHK09D toilet centerline to side |
+| `ada_toilet_wall_side_min_m` / `ada_toilet_wall_side_max_m` | `0.405` / `0.455` | CHK09D ADA toilet side wall |
+| `ada_toilet_clear_width_m` / `ada_toilet_clear_depth_m` | `1.525` / `1.42` | CHK09E ADA transfer space |
+| `min_fixture_front_m` | `0.60` | CHK09E clear space in front of fixtures |
+| `max_egress_travel_m` | `23.0` | egress reference value |
+| `allowed_wall_thicknesses_m` | `[0.15, 0.20, 0.25, 0.30]` | CHK12D (non-empty list) |
+
+## Floor
+| Field | Required | Meaning |
+| :--- | :--- | :--- |
+| `id` | **yes** | e.g. `GF`, `FF`, `B1`, `F2` |
+| `ffl_m` | recommended | Finished floor level. Floors are paired bottom-to-top by `ffl_m` for the stacking checks (CHK14A/B); without it, file order is used. |
+| `floor_to_floor_h_m` | needed if the floor has stairs | Used for riser height (CHK12B) |
+| `allowed_envelope_rects` | **yes, non-empty** | Rects where building is allowed (plot minus setbacks, plus legal overhangs). Every wall and column must lie inside their union (CHK14C). |
+| `walls` | **yes, non-empty** | Rects of solid wall. Thickness = the shorter side; must be in `allowed_wall_thicknesses_m`. Leave a gap in the wall where an opening is. |
+| `columns` | optional | `{ id, cx, cy, w, d }` — center + size along X (`w`) and Y (`d`) |
+| `doors` | optional | See Doors |
+| `windows` | optional | Rect + `id`, `tag`, `orientation` (`H`/`V`), `host_type`; optional `roshan_depth_m` |
+| `rolling_shutters` | optional | Same shape as windows |
+| `shafts` | optional | Rect + `id`, `stack_id` (same `stack_id` on consecutive floors must line up within 5 cm) |
+| `elevator` | optional object | `id`, `shaft_clear` (rect), `cab` (rect), `counterweight` (rect), `lobby_clear` (rect, ≥ 1.50 × 1.50), `door_opening` (rect + `orientation`) |
+| `stairs` | optional | `{ id, total_risers, enclosure_clear: rect, flights: [rect + id, width_m, tread_m], landings: [rect + id] }` |
+| `ramps` | optional | Rect + `id`, `run_axis` (`X`/`Y`), `rise_m`, `clear_width_m`, `top_landing` (rect), `bot_landing` (rect) |
+| `fixtures` | optional | See Fixtures |
+| `ada_circles` | optional | `{ id, cx, cy, radius_m }` (radius 0.75 for a Ø1.50 m turning circle) |
+| `corridors` | optional | `{ id, min_width_m, rects: [rect] }` |
+| `driveways` | optional | Rect + `id` |
+| `rooms` | optional | `{ id, rects: [rect], requires_access: true/false }` — clear interior; used for reachability (CHK13). On non-ground floors, room ids containing `STAIR`, `CORRIDOR`, `ELEV` or `CORE` are the entry points. |
+| `egress_paths` | optional | `{ id, points: [[x,y], ...], max_length_m }` — must not cut walls/columns; length ≤ `max_length_m` (CHK14D) |
+
+## Doors
+| Field | Required | Values |
+| :--- | :--- | :--- |
+| `id`, `tag` | **yes** | `tag` is the label on the drawing (`D1`, `FD2`, `FE1` …) |
+| `x1, y1, x2, y2` | **yes** | The opening rect (the gap in the host wall, full wall thickness) |
+| `orientation` | **yes** | `H` = door in a wall running along X; `V` = in a wall running along Y |
+| `type` | **yes** | `single`, `double`, `gate`, `sliding`, `portal` |
+| `swing` | swinging doors | `H`: `UP` / `DOWN`. `V`: `LEFT` / `RIGHT` (the side the leaf opens towards) |
+| `hinge` | `single` doors | `H`: `LEFT` / `RIGHT`. `V`: `TOP` / `BOT` |
+| `host_type` | optional | `wall` (default), `storefront` or `gate` (skips the nib check) |
+| `is_ada` | optional | `true` enables ADA approach, latch and clear-width checks |
+| `connects` | optional | `[roomIdA, roomIdB]`, use `EXTERIOR` for outside (CHK13) |
+| `tag_pos` | optional | `{ x, y, r }` door tag bubble (CHK12E) |
+| `jamb_m`, `leaf_thick_m` | optional | Defaults `0.05`, `0.045` |
+
+Two ground-floor doors tagged `FE1` and `FE2`, plus an envelope rect with `id: "GF_WAREHOUSE"`, enable the warehouse exit-separation check.
+
+## Fixtures
+| Field | Meaning |
+| :--- | :--- |
+| `id`, `kind` | `toilet`, `vanity`, `counter`, or any other kind (only overlap/backing checks) |
+| `body_rect` | Rect of the fixture body |
+| `wall_face` | Which side of the fixture the backing wall is on: `TOP`, `BOT`, `LEFT`, `RIGHT` |
+| `anchor_x` / `anchor_y` | Wall face coordinate (`anchor_y` for TOP/BOT, `anchor_x` for LEFT/RIGHT) |
+| `is_ada`, `transfer_side` | ADA toilet; `transfer_side` = `LEFT`/`RIGHT`. The ADA transfer-space check currently runs for `wall_face: TOP` only; other faces produce a `CHK09E_ADA_NOT_CHECKED` warning. |
+| `grab_bars` | Optional array of rects |
+
+## Gate 0 Results
+- Exit code `0` and `ARCH CLASH VALIDATION RESULT: PASS | ERRORS=0` = pass. Exit code `1` = fail.
+- `CHK00_*` = the spec itself is incomplete or malformed; geometry checks do not run until it is fixed.
+- `CHK01`–`CHK14` = geometric clashes; `CHK15+` = community validators in `extensions/validators/`.
+- `-ReportPath` writes the same result as JSON (`status`, `errors[]`, `warnings[]`, `extensions_loaded`).

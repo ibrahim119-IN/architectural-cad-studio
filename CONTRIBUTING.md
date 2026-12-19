@@ -26,22 +26,25 @@ Every contribution drops cleanly into `extensions/` without modifying core engin
 
 ---
 
+## Security Review for Code Contributions (Maintainers)
+Files in `extensions/validators/` and `extensions/blocks/` are **executable PowerShell that runs automatically** on every user's machine (Gate 0 loads every non-underscore validator; drafting scripts load every block pack). Before merging any `.ps1`:
+- Read every line. Reject network access (`Invoke-WebRequest`, `Net.WebClient`, `Start-BitsTransfer`), process launching (`Start-Process`, `cmd /c`), `Invoke-Expression`, encoded/obfuscated strings, registry or environment changes, and any file write or delete outside the project output folder.
+- Validators should only read `$spec` and call `Add-Err` / `Add-Warn`.
+- Prefer small, single-purpose files that are easy to review.
+
+---
+
 ## Pull Request Checklist (Mandatory Before Submitting)
 
 1. **Zero Client / Private Data:** Never commit real client names, deed numbers, survey IDs, GPS coordinates, local machine paths, or private drawings.
 2. **Keep Core Backwards-Compatible:** Prefer modular files inside `extensions/` over modifying core `CHK01–CHK14` logic.
-3. **PowerShell 5.1 Compatibility:** All `.ps1` files must parse cleanly under Windows PowerShell 5.1 (no `??`, `&&`, or ternary `?:`; never shadow `$host` or alias `R`; never call raw `exit` inside extensions).
-4. **Verify Syntax & JSON Before Opening a PR:**
+3. **PowerShell 5.1 + 7 Compatibility:** All `.ps1` files must run under both Windows PowerShell 5.1 and PowerShell 7+ (no `??`, `&&`, ternary `?:`, or `Sort-Object -Stable`; never shadow `$host` or alias `R`; never call raw `exit` inside extensions).
+4. **Platform-Neutral Instructions:** Skills, agents, and references must not depend on one AI product's tool names. Describe the capability ("run this command", "open each PDF page") and give the fallback when the platform lacks it. Portable `agents/*.md` frontmatter holds only `name` and `description`; platform-specific variants go in `adapters/<platform>/`.
+5. **Run the Regression Suite Before Opening a PR:**
    ```powershell
-   # Validate JSON manifests
-   Get-ChildItem -Recurse -Filter "*.json" | ForEach-Object { $null = Get-Content -Raw $_.FullName | ConvertFrom-Json }
-
-   # Parse-check all PowerShell scripts
-   Get-ChildItem -Recurse -Filter "*.ps1" | ForEach-Object {
-     $errs = $null
-     [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$errs)
-     if ($errs.Count -gt 0) { throw "Syntax error in $($_.FullName): $($errs[0].Message)" }
-   }
+   powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/Run-Tests.ps1
+   # or on any OS: pwsh -NoProfile -File tests/Run-Tests.ps1
    ```
-5. **Update Indexes & Changelog:** Register new extensions in `extensions/README.md` and note your change in `CHANGELOG.md`.
-6. **License Agreement:** All contributions are submitted under the same **GNU AGPLv3** license (`LICENSE`).
+   A new `CHK15+` validator must come with an `examples/<name>.fail.json` that it catches.
+6. **Update Indexes & Changelog:** Register new extensions in `extensions/README.md` and note your change in `CHANGELOG.md`.
+7. **License Agreement:** All contributions are submitted under the same **GNU AGPLv3** license (`LICENSE`).

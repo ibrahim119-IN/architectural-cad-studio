@@ -1,17 +1,6 @@
 ---
 name: arch-planner
 description: "Master Architectural Space Planner specialist. Invoke during Stage 2 of any architectural design task to engineer the structural grid, flush column placement, floor-to-floor vertical core stacking, room proportions, straight circulation spines, and dual-proposal spatial trade-offs BEFORE drafting CAD."
-tools:
-  - view_file
-  - write_to_file
-  - replace_file_content
-  - grep_search
-  - find_by_name
-  - list_dir
-  - run_command
-mainAgent: true
-subagent: true
-commandExecutionPolicy: auto
 ---
 
 # Master Architectural Space Planner (`arch-planner`)

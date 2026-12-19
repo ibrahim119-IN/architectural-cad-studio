@@ -21,8 +21,11 @@ param(
     [string]$DocName = "",
     [string]$CompanionDocName = "",
     [double]$SectionX = -9999.0,
+    [double]$SectionY = -9999.0,
     [switch]$SkipGate0,
-    [switch]$IncludeCompanionSheets
+    [switch]$IncludeCompanionSheets,
+    [switch]$IncludeRoofPlan,
+    [switch]$IncludeSecondaryElevSect
 )
 
 $ErrorActionPreference = "Stop"
@@ -70,10 +73,11 @@ Get-ArchBlockExtensionPaths | ForEach-Object { . $_ }
 
 $siteObj = if ($null -ne $spec.PSObject.Properties['site'] -and $null -ne $spec.site) { $spec.site } elseif ($null -ne $spec.PSObject.Properties['_site'] -and $null -ne $spec._site) { $spec._site } else { $null }
 $streetSide = Get-SpecStreetSide -Spec $spec
+$profile = Get-SpecProfile -Spec $spec
 $metrics = Get-SpecBuiltAreaMetrics -Spec $spec
 $sched   = Get-SpecOpeningSchedule -Spec $spec
 
-# Determine coordinated Section A-A cut line coordinate across plans & section!
+# Determine coordinated Section A-A and optional Cross-Section B-B cut line coordinates!
 $resolvedSectionCoord = $SectionX
 if ($resolvedSectionCoord -lt -9000.0) {
     if ($null -ne $siteObj -and $null -ne $siteObj.PSObject.Properties['section_AA_x'] -and $null -ne $siteObj.section_AA_x) {
@@ -82,6 +86,16 @@ if ($resolvedSectionCoord -lt -9000.0) {
         $resolvedSectionCoord = [double]$siteObj.section_AA_y
     }
 }
+$resolvedSectionBCoord = $SectionY
+if ($resolvedSectionBCoord -lt -9000.0) {
+    if ($null -ne $siteObj -and $null -ne $siteObj.PSObject.Properties['section_BB_y'] -and $null -ne $siteObj.section_BB_y) {
+        $resolvedSectionBCoord = [double]$siteObj.section_BB_y
+    } elseif ($null -ne $siteObj -and $null -ne $siteObj.PSObject.Properties['section_BB_x'] -and $null -ne $siteObj.section_BB_x) {
+        $resolvedSectionBCoord = [double]$siteObj.section_BB_x
+    }
+}
+$wantRoofPlan = ([bool]$IncludeRoofPlan -or ($null -ne $spec.project.PSObject.Properties['include_roof_plan'] -and [bool]$spec.project.include_roof_plan))
+$wantSecondES = ([bool]$IncludeSecondaryElevSect -or $profile.IsCornerPlot -or ($resolvedSectionBCoord -gt -9000.0))
 
 # ------------------------------------------------------------------------------
 # HELPER: Safe non-overlapping tag badge placer (uses spec tag_pos or smart auto-pos)
@@ -130,71 +144,119 @@ function Place-OpeningTagBadge {
 # HELPER: Render one complete floor at V6 consultancy quality!
 # ------------------------------------------------------------------------------
 function Render-SpecFloor {
-    param($MS, $Doc, $Spec, $Floor, $GroundFloor, [double]$ox, [double]$oy, [bool]$IsGround, [int]$PlanNum, [bool]$HasProBlocks, $SiteObj, [string]$StreetSide, [double]$SectionCoord, $Metrics)
+    param($MS, $Doc, $Spec, $Floor, $GroundFloor, [double]$ox, [double]$oy, [bool]$IsGround, [int]$PlanNum, [bool]$HasProBlocks, $SiteObj, [string]$StreetSide, [double]$SectionCoord, [double]$SectionBCoord, $Metrics, $Profile)
 
     $fid = [string]$Floor.id
     $ffl = if ($null -ne $Floor.PSObject.Properties['ffl_m'] -and $null -ne $Floor.ffl_m) { [double]$Floor.ffl_m } else { 0.0 }
     $bnd = Get-SpecFloorBounds -Floor $Floor -Project $Spec.project -Pad 0.0
     $pb  = $Spec.project.plot_bounds
     $placedBadges = New-Object System.Collections.ArrayList
+    $placedLabels = New-Object System.Collections.ArrayList
 
-    # 1. Plot boundary, setbacks, multi-lane street cross-section & neighbor labels (GF)
-    #    OR legal projection line + OPEN-TO-SKY driveway void box (Upper Floors)
+    # 1. Plot boundary (supports non-rectangular/chamfered plot_polygon!), 4-sided setbacks, multi-street corner roads & neighbor labels
     $extraBot = 0.0; $extraLeft = 0.0; $extraRight = 0.0; $extraTop = 0.0; $extraLeftLbl = 0.0; $extraRightLbl = 0.0
     if ($IsGround -and $null -ne $pb) {
         $px1 = $ox + [double]$pb.x1; $py1 = $oy + [double]$pb.y1
         $px2 = $ox + [double]$pb.x2; $py2 = $oy + [double]$pb.y2
         $pW = $px2 - $px1; $pD = $py2 - $py1
-        Add-Rect $MS $px1 $py1 $px2 $py2 "A-SITE-BNDY" 0.07 1.2 | Out-Null
+        if ($Profile.HasPolygon) {
+            $polyPts = New-Object System.Collections.Generic.List[double]
+            $vArr = @($Spec.project.plot_polygon)
+            foreach ($vp in $vArr) { $polyPts.Add($ox + [double]$vp[0]); $polyPts.Add($oy + [double]$vp[1]) }
+            Add-Poly $MS ($polyPts.ToArray()) "A-SITE-BNDY" $true 0.07 1.2 | Out-Null
+            # Label any angled/chamfered polygon edges cleanly!
+            for ($vi = 0; $vi -lt $vArr.Count; $vi++) {
+                $vj = ($vi + 1) % $vArr.Count
+                $vx1 = [double]$vArr[$vi][0]; $vy1 = [double]$vArr[$vi][1]
+                $vx2 = [double]$vArr[$vj][0]; $vy2 = [double]$vArr[$vj][1]
+                $edx = $vx2 - $vx1; $edy = $vy2 - $vy1
+                $elen = [Math]::Sqrt($edx * $edx + $edy * $edy)
+                if ([Math]::Abs($edx) -gt 0.25 -and [Math]::Abs($edy) -gt 0.25 -and $elen -ge 1.5) {
+                    $angDeg = [Math]::Atan2($edy, $edx) * 180.0 / [Math]::PI
+                    if ($angDeg -gt 90.0) { $angDeg -= 180.0 } elseif ($angDeg -lt -90.0) { $angDeg += 180.0 }
+                    Add-Label $MS ($ox + ($vx1 + $vx2) * 0.5) ($oy + ($vy1 + $vy2) * 0.5 - 0.45) ("CHAMFER {0:N2}m" -f $elen) 0.17 3.6 "A-SITE-BNDY" "ARCH_BOLD" 5 $angDeg | Out-Null
+                }
+            }
+        } else {
+            Add-Rect $MS $px1 $py1 $px2 $py2 "A-SITE-BNDY" 0.07 1.2 | Out-Null
+        }
 
-        if ($null -ne $Spec.project.PSObject.Properties['front_setback_y'] -and [double]$Spec.project.front_setback_y -gt ([double]$pb.y1 + 0.1)) {
-            $sy = [double]$Spec.project.front_setback_y
-            $sbDepth = $sy - [double]$pb.y1
-            Add-Line $MS ($px1 - 0.6) ($oy + $sy) ($px2 + 0.6) ($oy + $sy) "A-SITE-SETB" 1.0 | Out-Null
-            Add-Label $MS ($px1 + $pW * 0.42) ($oy + $sy - 0.28) ("MANDATORY FRONT SETBACK LINE ({0:N2}m - ZERO ENCROACHMENT)" -f $sbDepth) 0.17 ([Math]::Min(11.0, $pW * 0.72)) "A-SITE-SETB" "ARCH_BOLD" 5 | Out-Null
-            # Optional FF max overhang projection reference line
-            if ($null -ne $Spec.project.PSObject.Properties['ff_max_overhang_y'] -and [double]$Spec.project.ff_max_overhang_y -gt 0.2 -and [double]$Spec.project.ff_max_overhang_y -lt $sy) {
+        # 4-sided architectural setbacks (S/N/W/E)
+        $sbObj = $Profile.Setbacks
+        if ($sbObj.S -gt 0.15) {
+            $sy = [double]$pb.y1 + $sbObj.S
+            Add-Line $MS ($px1 - 0.5) ($oy + $sy) ($px2 + 0.5) ($oy + $sy) "A-SITE-SETB" 1.0 | Out-Null
+            Add-Label $MS ($px1 + $pW * 0.42) ($oy + $sy - 0.28) ("FRONT SETBACK LINE ({0:N2}m)" -f $sbObj.S) 0.17 ([Math]::Min(11.0, $pW * 0.72)) "A-SITE-SETB" "ARCH_BOLD" 5 | Out-Null
+            if ($null -ne $Spec.project.PSObject.Properties['ff_max_overhang_y'] -and [double]$Spec.project.ff_max_overhang_y -gt 0.2 -and [double]$Spec.project.ff_max_overhang_y -lt $sy -and $Profile.HasRoshans) {
                 $ohY = [double]$Spec.project.ff_max_overhang_y
                 Add-Line $MS $px1 ($oy + $ohY) ($px1 + $pW * 0.80) ($oy + $ohY) "A-SITE-SETB" 0.7 | Out-Null
                 Add-Label $MS ($px1 + $pW * 0.40) ($oy + $ohY - 0.26) ("FF MAX ROSHAN OVERHANG LINE ABOVE (+{0:N2}m MAX)" -f ($sy - $ohY)) 0.15 ([Math]::Min(11.0, $pW * 0.70)) "A-SITE-SETB" "ARCH_EN" 5 | Out-Null
             }
         }
+        if ($sbObj.N -gt 0.15) { Add-Line $MS $px1 ($py2 - $sbObj.N) $px2 ($py2 - $sbObj.N) "A-SITE-SETB" 0.8 | Out-Null }
+        if ($sbObj.W -gt 0.15) { Add-Line $MS ($px1 + $sbObj.W) $py1 ($px1 + $sbObj.W) $py2 "A-SITE-SETB" 0.8 | Out-Null }
+        if ($sbObj.E -gt 0.15) { Add-Line $MS ($px2 - $sbObj.E) $py1 ($px2 - $sbObj.E) $py2 "A-SITE-SETB" 0.8 | Out-Null }
 
-        # Multi-lane Commercial Street Cross-Section (curb, sidewalk, centerline, driveway flare!)
-        $stW = if ($null -ne $SiteObj -and $null -ne $SiteObj.PSObject.Properties['street_width_m'] -and $null -ne $SiteObj.street_width_m) { [double]$SiteObj.street_width_m } else { 0.0 }
-        if ($stW -gt 0.0 -and $StreetSide -eq "S") {
-            Add-Line $MS ($px1 - 2.0) $py1 ($px2 + 2.0) $py1 "A-SITE-ROAD" | Out-Null
-            Add-Line $MS ($px1 - 2.0) ($py1 - 1.20) ($px2 + 2.0) ($py1 - 1.20) "A-SITE-ROAD" | Out-Null
-            Add-Line $MS ($px1 - 2.0) ($py1 - 2.50) ($px2 + 2.0) ($py1 - 2.50) "A-GRID" 2.2 | Out-Null
-            Add-Line $MS ($px1 - 2.0) ($py1 - 3.80) ($px2 + 2.0) ($py1 - 3.80) "A-SITE-ROAD" | Out-Null
-            Add-Label $MS (($px1 + $px2) * 0.5) ($py1 - 1.85) ("COMMERCIAL STREET - WIDTH {0:N2} m" -f $stW) 0.34 ($pW + 2.0) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
-            Add-Label $MS (($px1 + $px2) * 0.5) ($py1 - 3.05) "VERIFY STREET BENCHMARKS & CURB LEVELS ON SITE  |  FIRE DEPT. CONNECTION (FDC) AT STREET FRONT" 0.17 ($pW + 2.0) "A-SITE-BNDY" "ARCH_EN" 5 | Out-Null
-            $extraBot = 3.2
-        } elseif ($stW -gt 0.0 -and $StreetSide -eq "W") {
-            Add-Line $MS ($px1 - 1.20) ($py1 - 1.5) ($px1 - 1.20) ($py2 + 1.5) "A-SITE-ROAD" | Out-Null
-            Add-Line $MS ($px1 - 3.40) ($py1 - 1.5) ($px1 - 3.40) ($py2 + 1.5) "A-SITE-ROAD" | Out-Null
-            Add-Label $MS ($px1 - 2.20) (($py1 + $py2) * 0.5) ("COMMERCIAL STREET - WIDTH {0:N2} m" -f $stW) 0.32 $pD "A-ANNO-TEXT" "ARCH_BOLD" 5 90.0 | Out-Null
-            $extraLeft = 2.6
+        # Multi-Street Rendering (supports single street OR corner/island plots via site.streets[]!)
+        foreach ($stItem in @($Profile.Streets)) {
+            $stSd = [string]$stItem.Side; $stW = [double]$stItem.Width; $stNm = ([string]$stItem.Name).ToUpper()
+            if ($stW -le 0.0) { continue }
+            $fdcNote = if ($Profile.Typology -eq "villa") { "VERIFY STREET BENCHMARKS, CURB LEVELS & UTILITY CONNECTIONS ON SITE" } else { "VERIFY STREET BENCHMARKS & CURB LEVELS ON SITE  |  FIRE DEPT. CONNECTION (FDC) AT STREET FRONT" }
+            switch ($stSd) {
+                "S" {
+                    Add-Line $MS ($px1 - 1.8) $py1 ($px2 + 1.8) $py1 "A-SITE-ROAD" | Out-Null
+                    Add-Line $MS ($px1 - 1.8) ($py1 - 1.20) ($px2 + 1.8) ($py1 - 1.20) "A-SITE-ROAD" | Out-Null
+                    Add-Line $MS ($px1 - 1.8) ($py1 - 2.50) ($px2 + 1.8) ($py1 - 2.50) "A-GRID" 2.2 | Out-Null
+                    Add-Line $MS ($px1 - 1.8) ($py1 - 3.80) ($px2 + 1.8) ($py1 - 3.80) "A-SITE-ROAD" | Out-Null
+                    Add-Label $MS (($px1 + $px2) * 0.5) ($py1 - 1.85) ("$stNm - WIDTH {0:N2} m" -f $stW) 0.34 ($pW + 2.0) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+                    Add-Label $MS (($px1 + $px2) * 0.5) ($py1 - 3.05) $fdcNote 0.17 ($pW + 2.0) "A-SITE-BNDY" "ARCH_EN" 5 | Out-Null
+                    $extraBot = [Math]::Max($extraBot, 3.2)
+                }
+                "W" {
+                    Add-Line $MS ($px1 - 3.80) ($py1 - 1.2) ($px1 - 3.80) ($py2 + 1.2) "A-SITE-ROAD" | Out-Null
+                    Add-Line $MS ($px1 - 5.20) ($py1 - 1.2) ($px1 - 5.20) ($py2 + 1.2) "A-GRID" 2.2 | Out-Null
+                    Add-Line $MS ($px1 - 6.40) ($py1 - 1.2) ($px1 - 6.40) ($py2 + 1.2) "A-SITE-ROAD" | Out-Null
+                    Add-Label $MS ($px1 - 4.55) (($py1 + $py2) * 0.5) ("$stNm - WIDTH {0:N2} m" -f $stW) 0.28 $pD "A-ANNO-TEXT" "ARCH_BOLD" 5 90.0 | Out-Null
+                    $extraLeftLbl = [Math]::Max($extraLeftLbl, 5.2)
+                }
+                "E" {
+                    Add-Line $MS ($px2 + 3.40) ($py1 - 1.2) ($px2 + 3.40) ($py2 + 1.2) "A-SITE-ROAD" | Out-Null
+                    Add-Line $MS ($px2 + 4.80) ($py1 - 1.2) ($px2 + 4.80) ($py2 + 1.2) "A-GRID" 2.2 | Out-Null
+                    Add-Line $MS ($px2 + 6.00) ($py1 - 1.2) ($px2 + 6.00) ($py2 + 1.2) "A-SITE-ROAD" | Out-Null
+                    Add-Label $MS ($px2 + 4.15) (($py1 + $py2) * 0.5) ("$stNm - WIDTH {0:N2} m" -f $stW) 0.28 $pD "A-ANNO-TEXT" "ARCH_BOLD" 5 270.0 | Out-Null
+                    $extraRightLbl = [Math]::Max($extraRightLbl, 4.0)
+                }
+                "N" {
+                    Add-Line $MS ($px1 - 1.5) ($py2 + 3.20) ($px2 + 1.5) ($py2 + 3.20) "A-SITE-ROAD" | Out-Null
+                    Add-Label $MS (($px1 + $px2) * 0.5) ($py2 + 3.85) ("$stNm - WIDTH {0:N2} m" -f $stW) 0.28 $pW "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+                    $extraTop = [Math]::Max($extraTop, 2.2)
+                }
+            }
         }
 
-        # Neighbor Plot Boundary Labels along all adjacent blind sides (strictly OUTSIDE grid bubbles!)
-        $extraLeftLbl = 0.0; $extraRightLbl = 0.0
+        # Neighbor Plot Boundary Labels along all adjacent non-street sides (strictly OUTSIDE grid bubbles!)
         if ($null -ne $SiteObj -and $null -ne $SiteObj.PSObject.Properties['neighbors'] -and $null -ne $SiteObj.neighbors) {
             foreach ($prop in $SiteObj.neighbors.PSObject.Properties) {
                 $side = ([string]$prop.Name).ToUpper().Substring(0, 1)
-                $nTxt = ("NEIGHBOR PLOT ({0} - 0.00m SETBACK | {1})" -f $side, ([string]$prop.Value).ToUpper())
+                $nTxt = ("NEIGHBOR PLOT ({0} | {1})" -f $side, ([string]$prop.Value).ToUpper())
                 switch ($side) {
-                    "W" { Add-Label $MS ($px1 - 4.25) (($py1 + $py2) * 0.5) $nTxt 0.21 ($pD * 0.65) "A-ANNO-TEXT" "ARCH_EN" 5 90.0  | Out-Null; $extraLeftLbl  = 2.2 }
-                    "E" { Add-Label $MS ($px2 + 3.85) (($py1 + $py2) * 0.5) $nTxt 0.21 ($pD * 0.65) "A-ANNO-TEXT" "ARCH_EN" 5 270.0 | Out-Null; $extraRightLbl = 2.0 }
+                    "W" { Add-Label $MS ($px1 - 4.25) (($py1 + $py2) * 0.5) $nTxt 0.21 ($pD * 0.65) "A-ANNO-TEXT" "ARCH_EN" 5 90.0  | Out-Null; $extraLeftLbl  = [Math]::Max($extraLeftLbl, 2.2) }
+                    "E" { Add-Label $MS ($px2 + 3.85) (($py1 + $py2) * 0.5) $nTxt 0.21 ($pD * 0.65) "A-ANNO-TEXT" "ARCH_EN" 5 270.0 | Out-Null; $extraRightLbl = [Math]::Max($extraRightLbl, 2.0) }
                     "N" { Add-Label $MS (($px1 + $px2) * 0.5) ($py2 + 0.65) $nTxt 0.20 ($pW * 0.85) "A-ANNO-TEXT" "ARCH_EN" 5 0.0   | Out-Null; $extraTop      = [Math]::Max($extraTop, 0.8) }
                 }
             }
         }
     } elseif (-not $IsGround -and $null -ne $pb) {
-        # Upper Floor: Plot reference lines + Legal Front Projection + OPEN-TO-SKY Driveway Void Box!
+        # Upper Floor: Plot reference lines (or polygon) + Legal Front Projection + OPEN-TO-SKY Driveway Void Box!
         $px1 = $ox + [double]$pb.x1; $px2 = $ox + [double]$pb.x2
         $fy1 = $oy + $bnd.y1; $fy2 = $oy + $bnd.y2
-        Add-Line $MS $px1 ($oy + [double]$pb.y1) $px2 ($oy + [double]$pb.y1) "A-SITE-BNDY" 1.2 | Out-Null
+        if ($Profile.HasPolygon) {
+            $polyPts = New-Object System.Collections.Generic.List[double]
+            foreach ($vp in @($Spec.project.plot_polygon)) { $polyPts.Add($ox + [double]$vp[0]); $polyPts.Add($oy + [double]$vp[1]) }
+            Add-Poly $MS ($polyPts.ToArray()) "A-SITE-PARK" $true 0 1.2 | Out-Null
+        } else {
+            Add-Line $MS $px1 ($oy + [double]$pb.y1) $px2 ($oy + [double]$pb.y1) "A-SITE-BNDY" 1.2 | Out-Null
+        }
         if ($null -ne $Spec.project.PSObject.Properties['front_setback_y'] -and [double]$Spec.project.front_setback_y -gt 0.1) {
             $sy = [double]$Spec.project.front_setback_y
             Add-Line $MS ($px1 - 0.5) ($oy + $sy) ($px2 + 0.5) ($oy + $sy) "A-SITE-SETB" 0.9 | Out-Null
@@ -396,7 +458,13 @@ function Render-SpecFloor {
             foreach ($pk in @($SiteObj.parking)) {
                 if ($null -eq $pk) { continue }
                 $isAdaPk = if ($null -ne $pk.PSObject.Properties['ada']) { [bool]$pk.ada } elseif ($null -ne $pk.PSObject.Properties['is_ada']) { [bool]$pk.is_ada } else { $false }
-                Add-ParkingBay $MS ($ox + [double]$pk.x) ($oy + [double]$pk.y) ([double]$pk.w) ([double]$pk.d) ([string]$pk.id) $isAdaPk $true $false
+                $pkId = if ($null -ne $pk.PSObject.Properties['id']) { [string]$pk.id } else { "P" }
+                if ($null -ne $pk.PSObject.Properties['x'] -and $null -ne $pk.PSObject.Properties['w']) {
+                    Add-ParkingBay $MS ($ox + [double]$pk.x) ($oy + [double]$pk.y) ([double]$pk.w) ([double]$pk.d) $pkId $isAdaPk $true $false
+                } elseif ($null -ne $pk.PSObject.Properties['x1'] -and $null -ne $pk.PSObject.Properties['x2']) {
+                    $pw = [double]$pk.x2 - [double]$pk.x1; $pd = [double]$pk.y2 - [double]$pk.y1
+                    Add-ParkingBay $MS ($ox + [double]$pk.x1) ($oy + [double]$pk.y1) $pw $pd $pkId $isAdaPk $true $false
+                }
             }
         }
         # Color-Coded Underground Tanks (Blue Potable w/ Manhole, Orange 2-Chamber Septic w/ Cleanout, Red Cross-Hatched Fire Tank!)
@@ -534,45 +602,9 @@ function Render-SpecFloor {
         $lx = if ($null -ne $rm.PSObject.Properties['label_pos'] -and $null -ne $rm.label_pos) { [double]$rm.label_pos.x } else { ($rx1 + $rx2) * 0.5 }
         $ly = if ($null -ne $rm.PSObject.Properties['label_pos'] -and $null -ne $rm.label_pos) { [double]$rm.label_pos.y } else { ($ry1 + $ry2) * 0.5 }
 
-        if ($null -eq $rm.PSObject.Properties['label_pos'] -or $null -eq $rm.label_pos) {
-            $cands = @(
-                @($lx, $ly),
-                @($lx, ($ry1 + $rh * 0.34)),
-                @($lx, ($ry1 + $rh * 0.66)),
-                @(($rx1 + $rw * 0.34), $ly),
-                @(($rx1 + $rw * 0.66), $ly),
-                @(($rx1 + $rw * 0.34), ($ry1 + $rh * 0.34)),
-                @(($rx1 + $rw * 0.66), ($ry1 + $rh * 0.34))
-            )
-            $bestScore = [double]::PositiveInfinity
-            foreach ($cd in $cands) {
-                $cx = [double]$cd[0]; $cy = [double]$cd[1]; $pen = 0.0
-                foreach ($fx in @($Floor.fixtures)) {
-                    if ($null -eq $fx -or $null -eq $fx.body_rect) { continue }
-                    $fb = $fx.body_rect
-                    if ($cx -ge ([double]$fb.x1 - 0.45) -and $cx -le ([double]$fb.x2 + 0.45) -and $cy -ge ([double]$fb.y1 - 0.45) -and $cy -le ([double]$fb.y2 + 0.45)) { $pen += 6.0 }
-                }
-                foreach ($sh in @($Floor.shafts)) {
-                    if ($null -eq $sh) { continue }
-                    if ($cx -ge ([double]$sh.x1 - 0.45) -and $cx -le ([double]$sh.x2 + 0.45) -and $cy -ge ([double]$sh.y1 - 0.45) -and $cy -le ([double]$sh.y2 + 0.45)) { $pen += 6.0 }
-                }
-                foreach ($ac in @($Floor.ada_circles)) {
-                    if ($null -eq $ac) { continue }
-                    if ([Math]::Sqrt([Math]::Pow($cx - [double]$ac.cx, 2) + [Math]::Pow($cy - [double]$ac.cy, 2)) -lt 0.72) { $pen += 4.0 }
-                }
-                foreach ($pbItem in $placedBadges) {
-                    $bdx = ($ox + $cx) - $pbItem.x; $bdy = ($oy + $cy) - $pbItem.y
-                    if ([Math]::Sqrt($bdx * $bdx + $bdy * $bdy) -lt 0.75) { $pen += 3.5 }
-                }
-                if ($pen -lt $bestScore) { $bestScore = $pen; $lx = $cx; $ly = $cy }
-                if ($pen -eq 0.0) { break }
-            }
-        }
-
         $availW = [Math]::Max(0.65, $rw - 0.32)
         $maxWordLen = ($rName -split '[\s/]+' | ForEach-Object { $_.Length } | Measure-Object -Maximum).Maximum
         if ($maxWordLen -lt 4) { $maxWordLen = 4 }
-        # Bold Arial uppercase width ~ 0.86 * Height; also clamp strictly against wrapped line stack vs room height!
         $nameH = [Math]::Max(0.11, [Math]::Min(0.26, [Math]::Min($rh * 0.12, $availW / ([Math]::Max($maxWordLen, 5) * 0.86))))
         $estCharsPerLine = [Math]::Max(4.0, [Math]::Floor($availW / ($nameH * 0.82)))
         $estLines = [Math]::Max(1, [int][Math]::Ceiling(($rName.Length + 2) / $estCharsPerLine))
@@ -582,6 +614,14 @@ function Render-SpecFloor {
         $gapY  = [Math]::Max(0.07, $nameH * 0.50)
         $titleStackH = $estLines * $nameH * 1.38
         $areaStackH  = $areaH * 1.40
+
+        if ($null -eq $rm.PSObject.Properties['label_pos'] -or $null -eq $rm.label_pos) {
+            # V1.5 Global 2D Label Collision Solver (avoids fixtures, shafts, ADA, badges, door swings, egress & prior labels!)
+            $estLblW = [Math]::Min($availW, [Math]::Max(1.0, ($rName.Length * $nameH * 0.72)))
+            $estLblH = $titleStackH + $areaStackH + $gapY * 2.0
+            $posRes = Find-ClearRoomLabelPos -rx1 $rx1 -ry1 $ry1 -rx2 $rx2 -ry2 $ry2 -ox $ox -oy $oy -Floor $Floor -PlacedBadges $placedBadges -PlacedLabels $placedLabels -EstW $estLblW -EstH $estLblH
+            $lx = [double]$posRes.x; $ly = [double]$posRes.y
+        }
         $topClear = [Math]::Min($rh * 0.46, $titleStackH + $gapY + 0.16)
         $botClear = [Math]::Min($rh * 0.44, $areaStackH  + $gapY + 0.16)
         if ($ly -gt ($ry2 - $topClear)) { $ly = $ry2 - $topClear }
@@ -597,8 +637,9 @@ function Render-SpecFloor {
             $wcH = [Math]::Max(0.10, [Math]::Min(0.13, $availW / ([Math]::Max($maxWordLen, 4) * 0.88)))
             Add-Label $MS ($ox + $lx) ($oy + $ly) $rName $wcH $availW "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
         } else {
+            $fflFmt = if ($ffl -ge 0.0) { ("+{0:N2}" -f $ffl) } else { ("{0:N2}" -f $ffl) }
             Add-Label $MS ($ox + $lx) ($oy + $ly + $gapY) $rName $nameH $availW "A-ANNO-TEXT" "ARCH_BOLD" 8 | Out-Null
-            Add-Label $MS ($ox + $lx) ($oy + $ly - $gapY) ("{0:N1} m2 | +{1:N2}" -f $totArea, $ffl) $areaH $availW "A-AREA-IDEN" "ARCH_EN" 2 | Out-Null
+            Add-Label $MS ($ox + $lx) ($oy + $ly - $gapY) ("{0:N1} m2 | $fflFmt" -f $totArea) $areaH $availW "A-AREA-IDEN" "ARCH_EN" 2 | Out-Null
             # Green internal clear-width dimension inside major habitable/retail rooms!
             if ($rw -ge 2.8 -and $rh -ge 3.0) {
                 $dimY = $oy + $ry1 + 0.55
@@ -646,7 +687,7 @@ function Render-SpecFloor {
             Add-GridCoord $gySet ([double]$Spec.project.front_setback_y)
         }
         foreach ($env in @($Floor.allowed_envelope_rects)) {
-            if ([string]$env.id -match "WAREHOUSE|WH") { Add-GridCoord $gySet ([double]$env.y1) }
+            if ($null -ne $env -and $null -ne $env.PSObject.Properties['id'] -and [string]$env.id -match "WAREHOUSE|WH") { Add-GridCoord $gySet ([double]$env.y1) }
         }
     }
 
@@ -680,38 +721,66 @@ function Render-SpecFloor {
         Add-DimAligned $MS ($ox + $bnd.x1) ($oy + $bnd.y1) ($ox + $bnd.x1) ($oy + $bnd.y2) ($ox + $bnd.x1 - 1.95) ($oy + ($bnd.y1 + $bnd.y2) * 0.5) | Out-Null
     }
 
-    # 13. Coordinated Section Cut Line A-A (V6 heavy line + end circles + look arrows!)
+    # 13. Coordinated Section Cut Lines A-A & optional Cross-Section B-B (strictly OUTSIDE dim chains & grid bubbles!)
+    $secPadV = 0.0; $secPadH = 0.0
     if ($SectionCoord -gt -9000.0) {
         if ($StreetSide -eq "W" -or $StreetSide -eq "E") {
-            Add-SectionCutLine $MS ($gLeftX + 0.3) ($oy + $SectionCoord) ($gRightX - 0.3) ($oy + $SectionCoord) "A" 1.0
+            Add-SectionCutLine $MS ($gLeftX - 1.35) ($oy + $SectionCoord) ($gRightX + 1.35) ($oy + $SectionCoord) "A" 1.0
+            $secPadH = [Math]::Max($secPadH, 1.85)
         } else {
-            Add-SectionCutLine $MS ($ox + $SectionCoord) ($gBotY + 0.1) ($ox + $SectionCoord) ($gTopY - 0.1) "A" 1.0
+            Add-SectionCutLine $MS ($ox + $SectionCoord) ($gBotY - 1.95) ($ox + $SectionCoord) ($gTopY + 1.15) "A" 1.0
+            $secPadV = [Math]::Max($secPadV, 1.45)
+        }
+    }
+    if ($SectionBCoord -gt -9000.0) {
+        if ($StreetSide -eq "W" -or $StreetSide -eq "E") {
+            Add-SectionCutLine $MS ($ox + $SectionBCoord) ($gBotY - 1.95) ($ox + $SectionBCoord) ($gTopY + 1.15) "B" 1.0
+            $secPadV = [Math]::Max($secPadV, 1.45)
+        } else {
+            Add-SectionCutLine $MS ($gLeftX - 1.35) ($oy + $SectionBCoord) ($gRightX + 1.35) ($oy + $SectionBCoord) "B" 1.0
+            $secPadH = [Math]::Max($secPadH, 1.85)
         }
     }
 
-    # 14. V6 Dual-Line Plan Header + Blue Engineering Summary Subtitle!
+    # 14. Typology-Aware Dual-Line Plan Header + Blue Engineering Summary Subtitle!
+    $typMult = if ($null -ne $Floor.PSObject.Properties['typical_count'] -and [int]$Floor.typical_count -gt 1) { [int]$Floor.typical_count } else { 1 }
+    $typBadge = if ($typMult -gt 1) { " (x$typMult REPEATED)" } else { "" }
+    $isBaseFl = (($null -ne $Floor.PSObject.Properties['is_basement'] -and [bool]$Floor.is_basement) -or $ffl -lt -0.1)
     $planHdr = if ($IsGround) { ("{0:D2}. SITE & GROUND FLOOR PLAN (PROPOSAL {1} - 1:100)" -f $PlanNum, $optCode) }
-               else           { ("{0:D2}. {1} FLOOR PLAN (PROPOSAL {2} - 1:100)" -f $PlanNum, $fid.ToUpper(), $optCode) }
+               elseif ($isBaseFl) { ("{0:D2}. BASEMENT PLAN ($($fid.ToUpper())) (PROPOSAL {1} - 1:100)" -f $PlanNum, $optCode) }
+               else           { ("{0:D2}. {1} FLOOR PLAN$typBadge (PROPOSAL {2} - 1:100)" -f $PlanNum, $fid.ToUpper(), $optCode) }
     $nPk = if ($null -ne $SiteObj -and $null -ne $SiteObj.PSObject.Properties['parking']) { @($SiteObj.parking).Count } else { 0 }
     $fmCur = @($Metrics.Floors | Where-Object { $_.FloorId -eq $fid } | Select-Object -First 1)
     $curBua = if ($fmCur.Count -gt 0) { [double]$fmCur[0].BuiltArea } else { 0.0 }
+    $fflTag = if ($ffl -ge 0.0) { ("+{0:N2}m" -f $ffl) } else { ("{0:N2}m" -f $ffl) }
+    $isResTyp = ($Profile.Typology -eq "villa" -or $Profile.Typology -eq "residential")
+    $pkTagSub = if ($nPk -gt 0) { "$nPk PARKING STALLS" } elseif ($Profile.HasBasement) { "BASEMENT PARKING (B1)" } else { "STREET PARKING" }
     $planSub = if ($IsGround) {
-        ("PLOT {0:N1} m2  |  GF BUA {1:N1} m2 ({2:N1}%)  |  {3} PARKING BAYS  |  CLOSED-SPINE FIRE STAIR & ADA ACCESS" -f $Metrics.PlotArea, $curBua, $Metrics.GfCoveragePct, $nPk)
+        if ($isResTyp) {
+            ("PLOT {0:N1} m2  |  GF BUA {1:N1} m2 ({2:N1}%)  |  OPEN SITE {3:N1}%  |  $pkTagSub" -f $Metrics.PlotArea, $curBua, $Metrics.GfCoveragePct, $Metrics.OpenSitePct)
+        } else {
+            ("PLOT {0:N1} m2  |  GF BUA {1:N1} m2 ({2:N1}%)  |  {3} PARKING BAYS  |  CLOSED-SPINE FIRE STAIR & ADA ACCESS" -f $Metrics.PlotArea, $curBua, $Metrics.GfCoveragePct, $nPk)
+        }
     } else {
-        ("{0} BUA {1:N1} m2 ({2:N1}% PLOT)  |  FFL +{3:N2}m  |  STACKED MEP SHAFTS  |  CLOSED-SPINE FIRE STAIR" -f $fid.ToUpper(), $curBua, $(if ($fmCur.Count -gt 0) { $fmCur[0].CoveragePct } else { 0.0 }), $ffl)
+        if ($isResTyp) {
+            ("{0} BUA {1:N1} m2 ({2:N1}% PLOT)  |  FFL $fflTag  |  STACKED VERTICAL CORE & WET SHAFTS" -f $fid.ToUpper(), $curBua, $(if ($fmCur.Count -gt 0) { $fmCur[0].CoveragePct } else { 0.0 }))
+        } else {
+            ("{0} BUA {1:N1} m2 ({2:N1}% PLOT)  |  FFL $fflTag  |  STACKED MEP SHAFTS  |  CLOSED-SPINE FIRE STAIR" -f $fid.ToUpper(), $curBua, $(if ($fmCur.Count -gt 0) { $fmCur[0].CoveragePct } else { 0.0 }))
+        }
     }
     $boxW = [Math]::Max(10.0, ($gRightX - $gLeftX) + 1.0)
     $hdrH = [Math]::Max(0.22, [Math]::Min(0.46, $boxW / ([Math]::Max(20, $planHdr.Length) * 0.86)))
     $subH = [Math]::Max(0.12, [Math]::Min(0.22, $boxW / ([Math]::Max(30, $planSub.Length) * 0.72)))
-    Add-Label $MS ($ox + ($bnd.x1 + $bnd.x2) * 0.5) ($gTopY + 2.25) $planHdr $hdrH $boxW "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
-    Add-Label $MS ($ox + ($bnd.x1 + $bnd.x2) * 0.5) ($gTopY + 1.45) $planSub $subH $boxW "A-AREA-IDEN" "ARCH_EN" 5 | Out-Null
+    $hdrBaseY = $gTopY + 1.45 + $secPadV
+    Add-Label $MS ($ox + ($bnd.x1 + $bnd.x2) * 0.5) ($hdrBaseY + 0.85) $planHdr $hdrH $boxW "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+    Add-Label $MS ($ox + ($bnd.x1 + $bnd.x2) * 0.5) ($hdrBaseY + 0.10) $planSub $subH $boxW "A-AREA-IDEN" "ARCH_EN" 5 | Out-Null
 
     return [PSCustomObject]@{
         FloorId = $fid
-        x1 = $gLeftX - (1.0 + $extraLeftLbl)
-        y1 = $gBotY - 1.85
-        x2 = $gRightX + (1.0 + $extraRightLbl)
-        y2 = $gTopY + 3.05
+        x1 = $gLeftX - [Math]::Max((1.0 + $extraLeftLbl), (0.6 + $secPadH))
+        y1 = $gBotY - [Math]::Max(1.85, (1.15 + $secPadV))
+        x2 = $gRightX + [Math]::Max((1.0 + $extraRightLbl), (0.6 + $secPadH))
+        y2 = $hdrBaseY + 1.65
     }
 }
 
@@ -719,15 +788,21 @@ function Render-SpecFloor {
 # HELPER: Draw V6 Right Engineering Sidebar inside Master A1 Sheet (Page 1)
 # ------------------------------------------------------------------------------
 function Draw-MasterEngineeringSidebar {
-    param($MS, $Spec, $SiteObj, $Metrics, $Sched, [double]$sx, [double]$yTop, [double]$yBot, [double]$sw, [string]$ProjName, [string]$OptCode)
+    param($MS, $Spec, $SiteObj, $Metrics, $Sched, $Profile, [double]$sx, [double]$yTop, [double]$yBot, [double]$sw, [string]$ProjName, [string]$OptCode)
     $sx2 = $sx + $sw
     $curY = $yTop
     $pb = $Spec.project.plot_bounds
     $pW = if ($null -ne $pb) { [double]$pb.x2 - [double]$pb.x1 } else { 0.0 }
     $pD = if ($null -ne $pb) { [double]$pb.y2 - [double]$pb.y1 } else { 0.0 }
+    $isResTyp = ($Profile.Typology -eq "villa" -or $Profile.Typology -eq "residential")
 
-    # 1. Zoning & Code Compliance Summary Table (V6 2-Column Blue/Bold Style)
-    $setbackStr = if ($null -ne $Spec.project.PSObject.Properties['front_setback_y']) { ("{0:N2}m Front Setback" -f [double]$Spec.project.front_setback_y) } else { "Per Survey" }
+    # 1. Typology-Aware Zoning & Code Compliance Summary Table
+    $sb = $Profile.Setbacks
+    $setbackStr = if ($sb.N -gt 0.1 -or $sb.W -gt 0.1 -or $sb.E -gt 0.1) {
+        ("S={0:N1}m | N={1:N1}m | W={2:N1}m | E={3:N1}m" -f $sb.S, $sb.N, $sb.W, $sb.E)
+    } elseif ($sb.S -gt 0.1) {
+        ("{0:N2}m Front" -f $sb.S) + $(if ($Profile.HasRoshans) { " / Max +1.25m Roshan" } else { "" })
+    } else { "Per Official Survey" }
     $nPk = if ($null -ne $SiteObj -and $null -ne $SiteObj.PSObject.Properties['parking']) { @($SiteObj.parking).Count } else { 0 }
     $nAda = if ($null -ne $SiteObj -and $null -ne $SiteObj.PSObject.Properties['parking']) { @($SiteObj.parking | Where-Object { ($null -ne $_.PSObject.Properties['ada'] -and $_.ada) -or ($null -ne $_.PSObject.Properties['is_ada'] -and $_.is_ada) }).Count } else { 0 }
     $maxEg = 0.0
@@ -740,21 +815,31 @@ function Draw-MasterEngineeringSidebar {
             if ($el -gt $maxEg) { $maxEg = $el }
         }
     }
-    $gfStat = if ($Metrics.GfCoveragePct -le 60.0) { "<= 60% PASS" } else { "MAX 60% CHECK" }
-    $ffStat = if ($Metrics.FfCoveragePct -le 70.0) { "<= 70% PASS" } else { "MAX 70% CHECK" }
-    $egStat = if ($maxEg -le 23.0) { "<= 23.0m (SBC 201 PASS)" } else { "> 23.0m (CHECK)" }
-    $zRows = @(
-        @("Site Plot Dimensions & Area",       ("{0:N2} x {1:N2}m = {2:N2} m2" -f $pW, $pD, $Metrics.PlotArea)),
-        @("Front Setback / Upper Overhang",    "$setbackStr / Max +1.25m Roshan"),
-        @("Ground Floor Gross BUA",            ("{0:N2} m2 ({1:N1}% $gfStat)" -f $Metrics.GfBuiltArea, $Metrics.GfCoveragePct)),
-        @("Upper Floor(s) Gross BUA",          ("{0:N2} m2 ({1:N1}% $ffStat)" -f $Metrics.UpperTotalArea, $Metrics.FfCoveragePct)),
-        @("Total Building BUA / FAR",          ("{0:N2} m2  |  FAR = {1:N2}" -f $Metrics.TotalBua, $Metrics.Far)),
-        @("Open Yard, Driveway & Setback",     ("{0:N2} m2 ({1:N1}% Open Site)" -f $Metrics.OpenSiteArea, $Metrics.OpenSitePct)),
-        @("Max Egress Travel Distance",        ("{0:N2}m $egStat" -f $maxEg)),
-        @("ADA Accessibility (SBC 201 Ch.11)", "1:12 Ramp + ADA Elev + Outward ADA WC"),
-        @("Parking & Service Loading",         "$nPk Stalls ($nAda ADA) + Truck Apron")
-    )
-    $tZ = Add-RuledScheduleTable $MS $sx $curY $sw ("PROPOSAL $OptCode — ZONING & CODE COMPLIANCE SUMMARY") @("PARAMETER","VERIFIED DESIGN VALUE") @(5.4, 4.6) $zRows 0.78 0.75 1.00 0.20
+    $gfLim = $Profile.MaxGfCoveragePct; $ffLim = $Profile.MaxFfCoveragePct; $egLim = $Profile.MaxEgressM
+    $gfStat = if ($Metrics.GfCoveragePct -le $gfLim) { ("<= {0:N0}% PASS" -f $gfLim) } else { ("MAX {0:N0}% CHECK" -f $gfLim) }
+    $ffStat = if ($Metrics.FfCoveragePct -le $ffLim) { ("<= {0:N0}% PASS" -f $ffLim) } else { ("MAX {0:N0}% CHECK" -f $ffLim) }
+    $egStat = if ($maxEg -le $egLim) { ("<= {0:N1}m (PASS)" -f $egLim) } else { ("> {0:N1}m (CHECK)" -f $egLim) }
+    $dimNote = if ($Profile.HasPolygon) { ("{0:N2} x {1:N2}m (Polygon = {2:N2} m2)" -f $pW, $pD, $Metrics.PlotArea) } else { ("{0:N2} x {1:N2}m = {2:N2} m2" -f $pW, $pD, $Metrics.PlotArea) }
+
+    $zList = New-Object System.Collections.ArrayList
+    $null = $zList.Add(@("Site Plot Dimensions & Area", $dimNote))
+    $null = $zList.Add(@("Active Building Code Profile", $Profile.CodeName))
+    $null = $zList.Add(@("Setbacks / Envelope", $setbackStr))
+    if ($Metrics.BasementArea -gt 0.5) { $null = $zList.Add(@("Basement Gross BUA", ("{0:N2} m2 (Below Grade)" -f $Metrics.BasementArea))) }
+    $null = $zList.Add(@("Ground Floor Gross BUA", ("{0:N2} m2 ({1:N1}% $gfStat)" -f $Metrics.GfBuiltArea, $Metrics.GfCoveragePct)))
+    $null = $zList.Add(@("Upper Floor(s) Gross BUA", ("{0:N2} m2 (FF {1:N1}% $ffStat)" -f $Metrics.UpperTotalArea, $Metrics.FfCoveragePct)))
+    $null = $zList.Add(@("Total Building BUA / FAR", ("{0:N2} m2  |  FAR = {1:N2}" -f $Metrics.TotalBua, $Metrics.Far)))
+    $null = $zList.Add(@($(if ($isResTyp) { "Open Yard & Garden Area" } else { "Open Yard, Driveway & Setback" }), ("{0:N2} m2 ({1:N1}% Open Site)" -f $Metrics.OpenSiteArea, $Metrics.OpenSitePct)))
+    $null = $zList.Add(@("Max Egress Travel Distance", ("{0:N2}m $egStat" -f $maxEg)))
+    if ($Profile.HasTruck) {
+        $null = $zList.Add(@("ADA Accessibility", "1:12 Ramp + ADA Elev + Outward ADA WC"))
+        $null = $zList.Add(@("Parking & Service Loading", "$nPk Stalls ($nAda ADA) + Truck Apron"))
+    } else {
+        $null = $zList.Add(@("Vertical Core & Access", $(if ($Profile.HasElevator) { "Central Staircase + Passenger Lift" } else { "Central Stacked Staircase" })))
+        $pkDescVal = if ($nPk -gt 0) { ("{0} Stalls ({1})" -f $nPk, $Profile.ParkingRatioDesc) } elseif ($Profile.HasBasement) { ("Basement Level B1 ({0})" -f $Profile.ParkingRatioDesc) } else { ("0 Stalls ({0})" -f $Profile.ParkingRatioDesc) }
+        $null = $zList.Add(@("On-Site Parking Provision", $pkDescVal))
+    }
+    $tZ = Add-RuledScheduleTable $MS $sx $curY $sw ("PROPOSAL $OptCode — ZONING & CODE COMPLIANCE SUMMARY") @("PARAMETER","VERIFIED DESIGN VALUE") @(5.0, 5.0) ($zList.ToArray()) 0.74 0.75 1.00 0.19
     $curY = $tZ.y1 - 0.9
 
     # 2. Auto-Synced Compact Door & Window Schedule
@@ -804,7 +889,7 @@ function Draw-MasterEngineeringSidebar {
     Add-Line $MS $divX ($tbTop - 2.75) $divX $tbBot "A-TITLE" | Out-Null
     $deedTxt = if ($null -ne $Spec.project.PSObject.Properties['deed'] -and -not [string]::IsNullOrWhiteSpace([string]$Spec.project.deed)) { "DEED #$($Spec.project.deed)" } else { "PER OFFICIAL TITLE DEED" }
     $survTxt = if ($null -ne $Spec.project.PSObject.Properties['survey'] -and -not [string]::IsNullOrWhiteSpace([string]$Spec.project.survey)) { "SURVEY #$($Spec.project.survey)" } else { "PER BALADY SURVEY REPORT" }
-    Add-Label $MS ($sx + 0.45) ($tbTop - 4.35) ("$deedTxt  |  $survTxt\PPLOT AREA: {0:N2} m2  |  TOTAL BUA: {1:N2} m2\PFAR: {2:N2}  |  SBC 201 / 601 / 701 / 801 COMPLIANT" -f $Metrics.PlotArea, $Metrics.TotalBua, $Metrics.Far) 0.20 ($divX - $sx - 0.8) "A-ANNO-TEXT" "ARCH_EN" 4 | Out-Null
+    Add-Label $MS ($sx + 0.45) ($tbTop - 4.35) ("$deedTxt  |  $survTxt\PPLOT AREA: {0:N2} m2  |  TOTAL BUA: {1:N2} m2\PFAR: {2:N2}  |  $($Profile.CodeName.ToUpper())" -f $Metrics.PlotArea, $Metrics.TotalBua, $Metrics.Far) 0.19 ($divX - $sx - 0.8) "A-ANNO-TEXT" "ARCH_EN" 4 | Out-Null
     Add-Label $MS (($divX + $sx2) * 0.5) ($tbTop - 4.35) ("SHEET NO.\PA-000 ($OptCode)") 0.34 ($sx2 - $divX - 0.5) "A-TAG" "ARCH_BOLD" 5 | Out-Null
     Add-Line $MS $sx ($tbBot + 2.40) $sx2 ($tbBot + 2.40) "A-TITLE" | Out-Null
     Add-Label $MS ($sx + 0.45) ($tbBot + 1.20) "ARCHITECTURAL DESIGN PACKAGE\PISSUED FOR CLIENT REVIEW & PERMIT COORDINATION" 0.19 ($divX - $sx - 0.8) "A-ANNO-TEXT" "ARCH_BOLD" 4 | Out-Null
@@ -812,6 +897,110 @@ function Draw-MasterEngineeringSidebar {
     Add-Label $MS (($divX + $sx2) * 0.5) ($tbBot + 1.20) "SCALE 1:100\PDATE: $dtStr" 0.22 ($sx2 - $divX - 0.5) "A-ANNO-TEXT" "ARCH_EN" 5 | Out-Null
 
     return [PSCustomObject]@{ x1 = $sx; y1 = $tbBot; x2 = $sx2; y2 = $yTop }
+}
+
+# ------------------------------------------------------------------------------
+# HELPER: V1.5 Auto-Generated Roof & Rainwater Drainage Plan (Sheet A-10R)
+# ------------------------------------------------------------------------------
+function Get-BuiltFootprintBounds {
+    param($Floor)
+    $rects = @(Get-SpecFloorBuiltRects -Floor $Floor)
+    if ($rects.Count -eq 0) { return (Get-SpecFloorBounds -Floor $Floor -Pad 0.0) }
+    $x1 = [double]::PositiveInfinity; $y1 = [double]::PositiveInfinity
+    $x2 = [double]::NegativeInfinity; $y2 = [double]::NegativeInfinity
+    foreach ($r in $rects) {
+        if ([double]$r.x1 -lt $x1) { $x1 = [double]$r.x1 }
+        if ([double]$r.y1 -lt $y1) { $y1 = [double]$r.y1 }
+        if ([double]$r.x2 -gt $x2) { $x2 = [double]$r.x2 }
+        if ([double]$r.y2 -gt $y2) { $y2 = [double]$r.y2 }
+    }
+    return [PSCustomObject]@{ x1 = $x1; y1 = $y1; x2 = $x2; y2 = $y2; w = ($x2 - $x1); h = ($y2 - $y1) }
+}
+
+function Draw-SpecRoofPlan {
+    param($MS, $Spec, $TopFloor, $LowerFloor, [double]$ox, [double]$oy, [string]$OptCode, $Profile)
+    $bnd = Get-BuiltFootprintBounds -Floor $TopFloor
+    $rx1 = $ox + $bnd.x1; $ry1 = $oy + $bnd.y1; $rx2 = $ox + $bnd.x2; $ry2 = $oy + $bnd.y2
+    $rw = $rx2 - $rx1; $rh = $ry2 - $ry1
+    $rmx = ($rx1 + $rx2) * 0.5; $rmy = ($ry1 + $ry2) * 0.5
+    $topEdgeY = $ry2; $botEdgeY = $ry1; $leftEdgeX = $rx1; $rightEdgeX = $rx2
+
+    # Show lower floor perimeter outline ONLY if lower floor genuinely projects beyond top enclosed roof (e.g. Penthouse setback!)
+    if ($null -ne $LowerFloor -and $LowerFloor -ne $TopFloor) {
+        $lb = Get-BuiltFootprintBounds -Floor $LowerFloor
+        $lx1 = $ox + $lb.x1; $ly1 = $oy + $lb.y1; $lx2 = $ox + $lb.x2; $ly2 = $oy + $lb.y2
+        $hasLowerTerrace = (($lx2 - $lx1) -gt ($rw + 0.5) -or ($ly2 - $ly1) -gt ($rh + 0.5) -or ($ry1 - $ly1) -gt 0.6)
+        if ($hasLowerTerrace) {
+            Add-Rect $MS $lx1 $ly1 $lx2 $ly2 "A-SECT-BEYD" 0.02 0.8 | Out-Null
+            if ($ly2 -gt $topEdgeY)   { $topEdgeY = $ly2 }
+            if ($ly1 -lt $botEdgeY)   { $botEdgeY = $ly1 }
+            if ($lx1 -lt $leftEdgeX)  { $leftEdgeX = $lx1 }
+            if ($lx2 -gt $rightEdgeX) { $rightEdgeX = $lx2 }
+            if (($ry1 - $ly1) -ge 1.0) {
+                Add-Label $MS (($lx1 + $lx2) * 0.5) (($ly1 + $ry1) * 0.5) "LOWER ROOF TERRACE BELOW (1.5% SLOPE TO FLOOR DRAINS)" 0.20 ([Math]::Max(6.0, ($lx2 - $lx1) - 1.5)) "A-SECT-BEYD" "ARCH_EN" 5 | Out-Null
+            }
+        }
+    }
+
+    # Main roof parapet perimeter (25cm solid poché)
+    $wc = New-WallCollector
+    Add-WallSeg $wc $rx1 $ry1 $rx2 ($ry1 + 0.25)
+    Add-WallSeg $wc $rx1 ($ry2 - 0.25) $rx2 $ry2
+    Add-WallSeg $wc $rx1 $ry1 ($rx1 + 0.25) $ry2
+    Add-WallSeg $wc ($rx2 - 0.25) $ry1 $rx2 $ry2
+    Emit-MergedWalls $MS $wc "A-WALL" "A-WALL-PATT" | Out-Null
+
+    # Staircase Penthouse & Concealed HVAC Equipment Pad (compute bounds FIRST so drains never collide with them!)
+    $obsBoxes = New-Object System.Collections.ArrayList
+    $topSts = @(if ($null -ne $TopFloor.PSObject.Properties['stairs'] -and $null -ne $TopFloor.stairs) { $TopFloor.stairs })
+    if ($topSts.Count -gt 0 -and $null -ne $topSts[0].PSObject.Properties['enclosure_clear'] -and $null -ne $topSts[0].enclosure_clear) {
+        $ec = $topSts[0].enclosure_clear
+        $sx1 = $ox + [double]$ec.x1 - 0.20; $sy1 = $oy + [double]$ec.y1 - 0.20
+        $sx2 = $ox + [double]$ec.x2 + 0.20; $sy2 = $oy + [double]$ec.y2 + 0.20
+        Add-HatchRect $MS $sx1 $sy1 $sx2 $sy2 "ANSI31" 0.07 0.0 "A-FURN" | Out-Null
+        Add-Rect      $MS $sx1 $sy1 $sx2 $sy2 "A-WALL" 0.04 | Out-Null
+        Add-Label     $MS (($sx1 + $sx2) * 0.5) (($sy1 + $sy2) * 0.5) "STAIR & LIFT\PPENTHOUSE ROOF" 0.18 ([Math]::Max(2.2, $sx2 - $sx1 - 0.2)) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+        $null = $obsBoxes.Add([PSCustomObject]@{ x1 = $sx1 - 0.6; y1 = $sy1 - 0.6; x2 = $sx2 + 0.6; y2 = $sy2 + 0.6 })
+    }
+    $hx1 = $rx2 - [Math]::Min(4.2, $rw * 0.28); $hy1 = $ry2 - [Math]::Min(2.8, $rh * 0.24)
+    $hx2 = $rx2 - 0.65; $hy2 = $ry2 - 0.65
+    Add-Rect  $MS $hx1 $hy1 $hx2 $hy2 "A-SANR" 0.02 0.6 | Out-Null
+    Add-Label $MS (($hx1 + $hx2) * 0.5) (($hy1 + $hy2) * 0.5) "CONCEALED HVAC\P& SOLAR HEATER ZONE\P(BEHIND 1.50m PARAPET)" 0.15 ([Math]::Max(2.4, $hx2 - $hx1 - 0.2)) "A-SANR" "ARCH_BOLD" 5 | Out-Null
+    $null = $obsBoxes.Add([PSCustomObject]@{ x1 = $hx1 - 0.6; y1 = $hy1 - 0.6; x2 = $hx2 + 0.6; y2 = $hy2 + 0.6 })
+
+    # Roof ridge & 4-quadrant 1.5% rainwater drainage slope arrows + obstacle-avoiding Roof Drains (RD-1..RD-4)!
+    Add-Line $MS ($rx1 + 0.25) $rmy ($rx2 - 0.25) $rmy "A-GRID" 1.2 | Out-Null
+    Add-Line $MS $rmx ($ry1 + 0.25) $rmx ($ry2 - 0.25) "A-GRID" 1.2 | Out-Null
+    $d1x = $rx1 + $rw * 0.18; $d2x = $rx1 + $rw * 0.82; $d1y = $ry1 + $rh * 0.22; $d2y = $ry1 + $rh * 0.78
+    foreach ($dp in @(@($d1x, $d1y, "RD-1"), @($d2x, $d1y, "RD-2"), @($d1x, $d2y, "RD-3"), @($d2x, $d2y, "RD-4"))) {
+        $dx = [double]$dp[0]; $dy = [double]$dp[1]
+        foreach ($ob in $obsBoxes) {
+            if ($dx -ge $ob.x1 -and $dx -le $ob.x2 -and $dy -ge $ob.y1 -and $dy -le $ob.y2) {
+                if (($ob.x1 - $rx1) -gt 1.4) { $dx = [Math]::Max($rx1 + 0.9, $ob.x1 - 0.5) }
+                elseif (($ob.y1 - $rmy) -gt 0.8) { $dy = [Math]::Max($rmy + 0.7, $ob.y1 - 0.5) }
+                else { $dy = [Math]::Max($ry1 + 1.0, $ob.y1 - 0.5) }
+            }
+        }
+        Add-Circle $MS $dx $dy 0.22 "A-GLAZ" | Out-Null
+        Add-Line   $MS ($dx - 0.28) $dy ($dx + 0.28) $dy "A-GLAZ" | Out-Null
+        Add-Line   $MS $dx ($dy - 0.28) $dx ($dy + 0.28) "A-GLAZ" | Out-Null
+        Add-Label  $MS $dx ($dy - 0.45) ([string]$dp[2]) 0.14 1.2 "A-GLAZ" "ARCH_BOLD" 5 | Out-Null
+        Add-ArrowLine $MS $rmx $rmy ($dx + ($rmx - $dx) * 0.25) ($dy + ($rmy - $dy) * 0.25) "A-SITE-ARROW" 0.25
+    }
+    Add-Label $MS ($rx1 + $rw * 0.25) ($rmy - 0.55) "1.5% WATERPROOF SCREED SLOPE TO RD" 0.16 5.5 "A-SITE-ARROW" "ARCH_BOLD" 5 | Out-Null
+    Add-Label $MS ($rx1 + $rw * 0.75) ($rmy - 0.55) "1.5% WATERPROOF SCREED SLOPE TO RD" 0.16 5.5 "A-SITE-ARROW" "ARCH_BOLD" 5 | Out-Null
+
+    # Overall roof dimensions + clean title strictly above all roof & terrace geometry!
+    $dimTopY = $topEdgeY + 1.25
+    Add-DimAligned $MS $rx1 $topEdgeY $rx2 $topEdgeY $rmx $dimTopY | Out-Null
+    Add-DimAligned $MS $leftEdgeX $ry1 $leftEdgeX $ry2 ($leftEdgeX - 1.25) $rmy | Out-Null
+    Add-Label $MS $rmx ($dimTopY + 1.65) ("ROOF & RAINWATER DRAINAGE PLAN (PROPOSAL $OptCode - 1:100)") 0.40 ([Math]::Max(14.0, $rw + 3.0)) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+    Add-Label $MS $rmx ($dimTopY + 0.90) "THERMAL INSULATION (10cm XPS + SBS WATERPROOFING + 1.5% SLOPE)  |  CONCEALED MEP BEHIND PARAPET" 0.19 ([Math]::Max(14.0, $rw + 3.0)) "A-AREA-IDEN" "ARCH_EN" 5 | Out-Null
+
+    return [PSCustomObject]@{
+        x1 = $leftEdgeX - 2.6; y1 = $botEdgeY - 1.8
+        x2 = $rightEdgeX + 2.2; y2 = $dimTopY + 2.4
+    }
 }
 
 # ------------------------------------------------------------------------------
@@ -837,43 +1026,66 @@ try {
 }
 
 $floorsSorted = @($spec.floors | Sort-Object { if ($null -ne $_.ffl_m) { [double]$_.ffl_m } else { 0.0 } })
-$gfId = if ($null -ne $spec.project.PSObject.Properties['ground_floor_id']) { [string]$spec.project.ground_floor_id } else { [string]$floorsSorted[0].id }
+$gfId = Get-SpecGroundFloorId -Spec $spec
 $gfArr = @($floorsSorted | Where-Object { [string]$_.id -eq $gfId } | Select-Object -First 1)
 $gfObj = if ($gfArr.Count -gt 0) { $gfArr[0] } else { $floorsSorted[0] }
 
 $sheets = New-Object System.Collections.Generic.List[object]
 $floorBoxes = New-Object System.Collections.ArrayList
+$use2x2Grid = ($floorsSorted.Count -ge 3)
 $cursorX = 0.0
+$rowTopY = 0.0
 $planNum = 1
 $gfRefY1 = 0.0; $gfRefY2 = 30.0
+$row0MinY = 0.0
 
-foreach ($fl in $floorsSorted) {
+for ($fi = 0; $fi -lt $floorsSorted.Count; $fi++) {
+    $fl = $floorsSorted[$fi]
     $isGf = ([string]$fl.id -eq $gfId)
     $fb = Get-SpecFloorBounds -Floor $fl -Project $spec.project -Pad 0.0
-    $ox = $cursorX - $fb.x1
-    $oy = if ($isGf) { 0.0 - $fb.y1 } else { (($gfRefY1 + $gfRefY2) * 0.5) - (($fb.y1 + $fb.y2) * 0.5) }
+    if ($use2x2Grid) {
+        $colIdx = $fi % 2
+        $rowIdx = [int][Math]::Floor($fi / 2)
+        if ($colIdx -eq 0 -and $rowIdx -gt 0) {
+            $cursorX = 0.0
+            $rowTopY = $row0MinY - 4.5
+        }
+        $westStreetPad = 0.0
+        if ($isGf -and $colIdx -gt 0 -and (@($profile.Streets | Where-Object { $_.Side -eq "W" }).Count -gt 0)) {
+            $westStreetPad = 7.4
+        }
+        $ox = $cursorX + $westStreetPad - $fb.x1
+        $oy = if ($rowIdx -eq 0) { 0.0 - $fb.y1 } else { $rowTopY - ($fb.y2 + 6.4) }
+    } else {
+        $ox = $cursorX - $fb.x1
+        $oy = if ($isGf) { 0.0 - $fb.y1 } else { (($gfRefY1 + $gfRefY2) * 0.5) - (($fb.y1 + $fb.y2) * 0.5) }
+    }
     Write-Output "[RENDER] Drafting floor $($fl.id) at origin ($ox, $oy)..."
-    $box = Render-SpecFloor -MS $ms -Doc $doc -Spec $spec -Floor $fl -GroundFloor $gfObj -ox $ox -oy $oy -IsGround $isGf -PlanNum $planNum -HasProBlocks $hasProBlocks -SiteObj $siteObj -StreetSide $streetSide -SectionCoord $resolvedSectionCoord -Metrics $metrics
+    $box = Render-SpecFloor -MS $ms -Doc $doc -Spec $spec -Floor $fl -GroundFloor $gfObj -ox $ox -oy $oy -IsGround $isGf -PlanNum $planNum -HasProBlocks $hasProBlocks -SiteObj $siteObj -StreetSide $streetSide -SectionCoord $resolvedSectionCoord -SectionBCoord $resolvedSectionBCoord -Metrics $metrics -Profile $profile
     if ($isGf) { $gfRefY1 = $box.y1; $gfRefY2 = $box.y2 }
+    if ($use2x2Grid -and $fi -lt 2) {
+        if ($fi -eq 0 -or $box.y1 -lt $row0MinY) { $row0MinY = $box.y1 }
+    }
     $null = $floorBoxes.Add($box)
-    $cursorX = $box.x2 + 3.5
+    $cursorX = $box.x2 + 6.0
     $planNum++
 }
 
-# Compute Master A1 Sheet extents wrapping ALL floors + Right V6 Engineering Sidebar!
+# Compute Master A1 Sheet extents wrapping ALL floors + Right Engineering Sidebar!
 $mMinX = ($floorBoxes | Measure-Object -Property x1 -Minimum).Minimum
+$mMaxX = ($floorBoxes | Measure-Object -Property x2 -Maximum).Maximum
 $mMinY = ($floorBoxes | Measure-Object -Property y1 -Minimum).Minimum
 $mMaxY = ($floorBoxes | Measure-Object -Property y2 -Maximum).Maximum
-$sbX   = $cursorX - 0.5
+$sbX   = $mMaxX + 3.0
 $sbW   = 21.5
-$sbBox = Draw-MasterEngineeringSidebar -MS $ms -Spec $spec -SiteObj $siteObj -Metrics $metrics -Sched $sched -sx $sbX -yTop ($mMaxY - 0.6) -yBot ($mMinY + 0.6) -sw $sbW -ProjName $projName -OptCode $optCode
+$sbBox = Draw-MasterEngineeringSidebar -MS $ms -Spec $spec -SiteObj $siteObj -Metrics $metrics -Sched $sched -Profile $profile -sx $sbX -yTop ($mMaxY - 0.6) -yBot ($mMinY + 0.6) -sw $sbW -ProjName $projName -OptCode $optCode
 
 $mastX1 = $mMinX - 1.2
 $mastY1 = [Math]::Min($mMinY, $sbBox.y1) - 1.2
 $mastX2 = $sbBox.x2 + 1.4
 $mastY2 = [Math]::Max($mMaxY, $sbBox.y2) + 1.2
 
-# V6 Outer Master A1 Double Frame + Vertical Sidebar Divider!
+# Outer Master A1 Double Frame + Vertical Sidebar Divider!
 Add-Rect $ms $mastX1 $mastY1 $mastX2 $mastY2 "A-TITLE" 0.14 | Out-Null
 Add-Rect $ms ($mastX1 + 0.55) ($mastY1 + 0.55) ($mastX2 - 0.55) ($mastY2 - 0.55) "A-TITLE" 0.04 | Out-Null
 Add-Line $ms ($sbX - 1.2) ($mastY1 + 0.55) ($sbX - 1.2) ($mastY2 - 0.55) "A-TITLE" | Out-Null
@@ -885,7 +1097,7 @@ $sheets.Add([PSCustomObject]@{
     UR = @([double]($mastX2 + 0.4), [double]($mastY2 + 0.4))
 })
 
-# PAGES 2..N: ZOOMED FLOOR PLAN SHEETS (Exact V6 Clean Zoom Windows!)
+# PAGES 2..N: ZOOMED FLOOR PLAN SHEETS
 $sheetIdx = 101
 foreach ($fbx in $floorBoxes) {
     $sheets.Add([PSCustomObject]@{
@@ -896,11 +1108,26 @@ foreach ($fbx in $floorBoxes) {
     $sheetIdx++
 }
 
+# OPTIONAL ROOF & RAINWATER DRAINAGE PLAN (A-10R)
+$roofRightX = $mastX2
+if ($wantRoofPlan) {
+    $topFlObj = $floorsSorted[$floorsSorted.Count - 1]
+    $prevFlObj = if ($floorsSorted.Count -ge 2) { $floorsSorted[$floorsSorted.Count - 2] } else { $topFlObj }
+    Write-Output "[RENDER] Drafting Roof & Rainwater Drainage Plan (A-10R)..."
+    $rfBox = Draw-SpecRoofPlan -MS $ms -Spec $spec -TopFloor $topFlObj -LowerFloor $prevFlObj -ox ($mastX2 + 12.0) -oy 2.0 -OptCode $optCode -Profile $profile
+    $sheets.Add([PSCustomObject]@{
+        SheetNo = "A-10R"; Title = "Roof & Rainwater Drainage Plan"; DwgPath = $ctx.Path
+        LL = @([double]($rfBox.x1 - 0.4), [double]($rfBox.y1 - 0.4))
+        UR = @([double]($rfBox.x2 + 0.4), [double]($rfBox.y2 + 0.4))
+    })
+    $roofRightX = $rfBox.x2
+}
+
 # ------------------------------------------------------------------------------
-# PAGE 6: STANDALONE FULL-PAGE SCHEDULES, UTILITIES & 1:10 CONSTRUCTION DETAILS (A-401)
+# STANDALONE FULL-PAGE SCHEDULES, UTILITIES & 1:10 CONSTRUCTION DETAILS (A-401)
 # (Drafted on Plans DWG before opening Companion DWG so AutoCAD never switches docs mid-render!)
 # ------------------------------------------------------------------------------
-$schX1 = $mastX2 + 16.0; $colW = 24.0; $colGap = 1.6; $schTopY = 38.0
+$schX1 = $roofRightX + 16.0; $colW = 24.0; $colGap = 1.6; $schTopY = 38.0
 $col2X = $schX1 + $colW + $colGap
 
 $dRows = @($sched.Doors | ForEach-Object { ,@($_.Tag, $_.Qty, ("{0:N2} x {1:N2}" -f $_.Width, $_.Height), (($_.Floors) -join "/"), $_.Desc) })
@@ -914,7 +1141,11 @@ $t2 = Add-RuledScheduleTable $ms $schX1 ($t1.y1 - 1.2) $colW "WINDOW & ROLLING S
 $areaRows = New-Object System.Collections.ArrayList
 $null = $areaRows.Add(@("Site Plot Area", ("{0:N2}" -f $metrics.PlotArea), "100.0%", "Per Survey Bounds"))
 foreach ($fm in @($metrics.Floors)) {
-    $null = $areaRows.Add(@("Floor $($fm.FloorId) Gross Built-Up", ("{0:N2}" -f $fm.BuiltArea), ("{0:N1}%" -f $fm.CoveragePct), ("Net Rooms: {0:N1} m2" -f $fm.NetRoomArea)))
+    if ($fm.TypicalCount -gt 1) {
+        $null = $areaRows.Add(@("Floor $($fm.FloorId) (x$($fm.TypicalCount)) Gross Built-Up", ("{0:N2}" -f $fm.TotalBuilt), ("{0:N1}%/flr" -f $fm.CoveragePct), ("{0:N1} m2 x $($fm.TypicalCount) Floors" -f $fm.BuiltArea)))
+    } else {
+        $null = $areaRows.Add(@("Floor $($fm.FloorId) Gross Built-Up", ("{0:N2}" -f $fm.BuiltArea), ("{0:N1}%" -f $fm.CoveragePct), ("Net Rooms: {0:N1} m2" -f $fm.NetRoomArea)))
+    }
 }
 if ($metrics.WarehouseArea -gt 0.5) {
     $null = $areaRows.Add(@("  - Rear Warehouse Component", ("{0:N2}" -f $metrics.WarehouseArea), ("{0:N1}%" -f (100.0 * $metrics.WarehouseArea / $metrics.PlotArea)), "Included in GF BUA"))
@@ -971,19 +1202,20 @@ if ($IncludeCompanionSheets) {
     # Import Autodesk DesignCenter Palm Tree & Sedan Side Elevation for V6 Section A-A!
     try { Import-OfficialCadBlocks $doc2 } catch {}
 
-    Write-Output "[RENDER] Drafting V6-Grade Elevation, True-Cut Section A-A & Survey Sidebar..."
-    $elBox = Draw-SpecElevation -MS $ms2 -Spec $spec -OriginX 6.0 -OriginY 21.0
+    Write-Output "[RENDER] Drafting Elevation, True-Cut Section A-A & Survey Sidebar (A-201)..."
+    # Dynamic vertical stacking: Section first at Y=0.5, Elevation safely above it for ANY building height (1..10 storeys!)
     $scBox = Draw-SpecSection   -MS $ms2 -Spec $spec -SectionX $resolvedSectionCoord -OriginX 2.0 -OriginY 0.5
+    $elOriginY = [Math]::Max(21.0, ($scBox.y2 + 5.2))
+    $elBox = Draw-SpecElevation -MS $ms2 -Spec $spec -OriginX 6.0 -OriginY $elOriginY
     $leftX1 = [Math]::Min($elBox.x1, $scBox.x1) - 1.2
     $leftX2 = [Math]::Max($elBox.x2, $scBox.x2) + 1.2
     $esY1   = $scBox.y1 - 1.0
     $esY2   = $elBox.y2 + 1.2
     $divY   = ($scBox.y2 + $elBox.y1) * 0.5
 
-    # Right Sidebar of Sheet A-201 (Giant True North Compass + Survey WGS84 Table + Urban Identity Notes + Title Block!)
     $esSbX = $leftX2 + 1.6
     $esSbW = 18.0
-    $esSbBox = Draw-SpecElevSectSidebar -MS $ms2 -Spec $spec -SiteObj $siteObj -Metrics $metrics -x1 $esSbX -y1 $esY1 -y2 $esY2 -Width $esSbW -ProjName $projName -OptCode $optCode
+    $esSbBox = Draw-SpecElevSectSidebar -MS $ms2 -Spec $spec -SiteObj $siteObj -Metrics $metrics -x1 $esSbX -y1 $esY1 -y2 $esY2 -Width $esSbW -ProjName $projName -OptCode $optCode -SheetNo "A-201" -SheetSub "ELEVATION & SECTION A-A"
 
     $esFrameX2 = $esSbBox.x2 + 1.2
     Add-Rect $ms2 $leftX1 $esY1 $esFrameX2 $esY2 "A-TITLE" 0.14 | Out-Null
@@ -997,9 +1229,37 @@ if ($IncludeCompanionSheets) {
         UR = @([double]($esFrameX2 + 0.3), [double]($esY2 + 0.3))
     })
 
-    Write-Output "[RENDER] Drafting V6-Grade 4 Color-Filled Architectural Design Study Graphs..."
-    $gOx = $esFrameX2 + 14.0
-    $gBox = Draw-SpecStudyGraphs -MS $ms2 -Spec $spec -OriginX $gOx -OriginY 2.0 -Width 54.0 -Height 36.0 -OptCode $optCode
+    $nextCompX = $esFrameX2 + 14.0
+    if ($wantSecondES) {
+        Write-Output "[RENDER] Drafting Side Elevation & Cross-Section B-B (A-202)..."
+        $crossAxis = if ($streetSide -eq "W" -or $streetSide -eq "E") { "X" } else { "Y" }
+        $secBVal = if ($resolvedSectionBCoord -gt -9000.0) { $resolvedSectionBCoord } else {
+            $pbC = $spec.project.plot_bounds
+            if ($crossAxis -eq "Y") { ([double]$pbC.y1 + [double]$pbC.y2) * 0.5 } else { ([double]$pbC.x1 + [double]$pbC.x2) * 0.5 }
+        }
+        $scBBox = Draw-SpecSection   -MS $ms2 -Spec $spec -SectionX $secBVal -OriginX ($nextCompX + 2.0) -OriginY 0.5 -Title "CROSS SECTION B-B (SCALE 1:100)" -CutAxisOverride $crossAxis -NumPrefix "04B."
+        $elBOriginY = [Math]::Max(21.0, ($scBBox.y2 + 5.2))
+        $elBBox = Draw-SpecElevation -MS $ms2 -Spec $spec -OriginX ($nextCompX + 6.0) -OriginY $elBOriginY -Title "SIDE ARCHITECTURAL ELEVATION (SCALE 1:100)" -Face "SIDE" -NumPrefix "03B."
+        $bX1 = [Math]::Min($elBBox.x1, $scBBox.x1) - 1.2
+        $bX2 = [Math]::Max($elBBox.x2, $scBBox.x2) + 1.2
+        $bY1 = $scBBox.y1 - 1.0; $bY2 = $elBBox.y2 + 1.2; $bDivY = ($scBBox.y2 + $elBBox.y1) * 0.5
+        $bSbX = $bX2 + 1.6
+        $bSbBox = Draw-SpecElevSectSidebar -MS $ms2 -Spec $spec -SiteObj $siteObj -Metrics $metrics -x1 $bSbX -y1 $bY1 -y2 $bY2 -Width 18.0 -ProjName $projName -OptCode $optCode -SheetNo "A-202" -SheetSub "SIDE ELEVATION & SECTION B-B"
+        $bFrameX2 = $bSbBox.x2 + 1.2
+        Add-Rect $ms2 $bX1 $bY1 $bFrameX2 $bY2 "A-TITLE" 0.14 | Out-Null
+        Add-Rect $ms2 ($bX1 + 0.55) ($bY1 + 0.55) ($bFrameX2 - 0.55) ($bY2 - 0.55) "A-TITLE" 0.04 | Out-Null
+        Add-Line $ms2 ($bX1 + 0.55) $bDivY ($bSbX - 0.8) $bDivY "A-TITLE-SUB" | Out-Null
+        Add-Line $ms2 ($bSbX - 0.8) ($bY1 + 0.55) ($bSbX - 0.8) ($bY2 - 0.55) "A-TITLE-SUB" | Out-Null
+        $sheets.Add([PSCustomObject]@{
+            SheetNo = "A-202"; Title = "Side Elevation & Cross Section B-B"; DwgPath = $ctx2.Path
+            LL = @([double]($bX1 - 0.3), [double]($bY1 - 0.3))
+            UR = @([double]($bFrameX2 + 0.3), [double]($bY2 + 0.3))
+        })
+        $nextCompX = $bFrameX2 + 14.0
+    }
+
+    Write-Output "[RENDER] Drafting 4 Typology-Aware Color-Filled Study Graphs (A-301)..."
+    $gBox = Draw-SpecStudyGraphs -MS $ms2 -Spec $spec -OriginX $nextCompX -OriginY 2.0 -Width 54.0 -Height 36.0 -OptCode $optCode
     $sheets.Add([PSCustomObject]@{
         SheetNo = "A-301"; Title = "Architectural Design Study Graphs"; DwgPath = $ctx2.Path
         LL = @([double]($gBox.x1 - 0.3), [double]($gBox.y1 - 0.3))

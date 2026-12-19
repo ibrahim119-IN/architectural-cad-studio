@@ -197,6 +197,84 @@ try {
     } catch {
         Fail ("Manifest serialization threw: " + $_.Exception.Message)
     }
+    # Test v1.5.0 pure-architectural universal helpers (polygon area, typology profile, basement+typical_count, spec_desc, label collision)
+    $polyArea = Get-PolygonArea -Points @(@(0,0), @(20,0), @(20,10), @(5,10), @(0,5))
+    if ([Math]::Abs($polyArea - 187.5) -lt 0.1) {
+        Pass ("Get-PolygonArea computes exact chamfered polygon area ({0} m2)" -f $polyArea)
+    } else {
+        Fail ("Get-PolygonArea expected 187.5, got $polyArea")
+    }
+
+    $synthVilla = [PSCustomObject]@{
+        project = [PSCustomObject]@{
+            name = "Test Villa"
+            typology = "villa"
+            plot_bounds = [PSCustomObject]@{ x1 = 0; y1 = 0; x2 = 20; y2 = 15 }
+            plot_polygon = @(@(0,15), @(20,15), @(20,0), @(5,0), @(0,5))
+            setbacks = [PSCustomObject]@{ N = 1.5; S = 4.0; E = 2.0; W = 2.0 }
+            code_profile = [PSCustomObject]@{ name = "SBC 1101 Test"; max_gf_coverage_pct = 60.0 }
+        }
+        site = [PSCustomObject]@{
+            streets = @(
+                [PSCustomObject]@{ side = "S"; width_m = 15; name = "SOUTH ST" },
+                [PSCustomObject]@{ side = "W"; width_m = 15; name = "WEST ST" }
+            )
+        }
+        floors = @(
+            [PSCustomObject]@{
+                id = "B1"; ffl_m = -3.2; floor_to_floor_h_m = 3.2; is_basement = $true
+                walls = @(); doors = @(); windows = @(); rolling_shutters = @()
+                rooms = @([PSCustomObject]@{ id = "B1_PARK"; name = "BASEMENT PARKING"; rects = @([PSCustomObject]@{ x1 = 2; y1 = 4; x2 = 12; y2 = 12 }) })
+            },
+            [PSCustomObject]@{
+                id = "GF"; ffl_m = 0.45; floor_to_floor_h_m = 4.0
+                walls = @()
+                doors = @([PSCustomObject]@{ id = "D_MAIN"; tag = "D1"; orientation = "H"; type = "double"; swing = "UP"; x1 = 5.0; y1 = 4.0; x2 = 6.6; y2 = 4.2; height_m = 2.4; spec_desc = "Solid oak carved main villa door" })
+                windows = @(); rolling_shutters = @()
+                egress_paths = @([PSCustomObject]@{ id = "E1"; points = @(@(6.0, 8.0), @(10.0, 8.0)) })
+                rooms = @(
+                    [PSCustomObject]@{ id = "R_LIV"; name = "LIVING HALL"; rects = @([PSCustomObject]@{ x1 = 2; y1 = 4; x2 = 12; y2 = 12 }) },
+                    [PSCustomObject]@{ id = "R_OUT"; name = "OPEN TERRACE"; is_outdoor = $true; rects = @([PSCustomObject]@{ x1 = 12; y1 = 4; x2 = 18; y2 = 12 }) }
+                )
+            },
+            [PSCustomObject]@{
+                id = "TYP"; ffl_m = 4.45; floor_to_floor_h_m = 3.7; typical_count = 3
+                walls = @()
+                doors = @([PSCustomObject]@{ id = "D_BED"; tag = "D2"; orientation = "H"; type = "single"; swing = "UP"; x1 = 5.0; y1 = 4.0; x2 = 5.9; y2 = 4.2; height_m = 2.2; spec_desc = "Acoustic walnut bedroom door" })
+                windows = @(); rolling_shutters = @()
+                rooms = @([PSCustomObject]@{ id = "R_BED"; name = "MASTER BEDROOM"; rects = @([PSCustomObject]@{ x1 = 2; y1 = 4; x2 = 12; y2 = 12 }) })
+            }
+        )
+    }
+    $vp = Get-SpecProfile -Spec $synthVilla
+    if ($vp.Typology -eq "villa" -and $vp.IsCornerPlot -and $vp.HasBasement -and $vp.HasPolygon -and $vp.CodeName -eq "SBC 1101 Test") {
+        Pass "Get-SpecProfile resolves villa typology, corner streets, basement, polygon & code_profile"
+    } else {
+        Fail "Get-SpecProfile failed to resolve villa metadata"
+    }
+    $vbm = Get-SpecBuiltAreaMetrics -Spec $synthVilla
+    # Plot polygon area = 300 - 12.5 = 287.5; B1=80, GF=80 (R_OUT skipped!), TYP=80*3=240 -> TotalBua = 400.0
+    if ([Math]::Abs($vbm.PlotArea - 287.5) -lt 0.2 -and [Math]::Abs($vbm.BasementArea - 80.0) -lt 0.2 -and [Math]::Abs($vbm.GfBuiltArea - 80.0) -lt 0.2 -and [Math]::Abs($vbm.UpperTotalArea - 240.0) -lt 0.2 -and [Math]::Abs($vbm.TotalBua - 400.0) -lt 0.2) {
+        Pass ("Get-SpecBuiltAreaMetrics handles plot_polygon, basement, typical_count=3 & is_outdoor skip (BUA={0} m2)" -f $vbm.TotalBua)
+    } else {
+        Fail ("Get-SpecBuiltAreaMetrics mismatch on villa+B1+TYP*3 (Plot=$($vbm.PlotArea), B1=$($vbm.BasementArea), GF=$($vbm.GfBuiltArea), Up=$($vbm.UpperTotalArea), Tot=$($vbm.TotalBua))")
+    }
+    $vSch = Get-SpecOpeningSchedule -Spec $synthVilla
+    $d2Row = @($vSch.Doors | Where-Object { $_.Tag -eq "D2" } | Select-Object -First 1)
+    if ($d2Row.Count -eq 1 -and $d2Row[0].Qty -eq 3 -and $d2Row[0].Desc -eq "Acoustic walnut bedroom door") {
+        Pass "Get-SpecOpeningSchedule multiplies typical_count quantities and preserves custom spec_desc"
+    } else {
+        Fail "Get-SpecOpeningSchedule failed typical_count or spec_desc"
+    }
+    $placedLabels = New-Object System.Collections.ArrayList
+    $lpos = Find-ClearRoomLabelPos -rx1 2.0 -ry1 4.0 -rx2 12.0 -ry2 12.0 -ox 0.0 -oy 0.0 -Floor $synthVilla.floors[1] -PlacedBadges @() -PlacedLabels $placedLabels
+    # Center (7,8) sits right on egress path y=8 -> solver must move label off y=8!
+    if ([Math]::Abs($lpos.y - 8.0) -gt 0.55 -and $placedLabels.Count -eq 1) {
+        Pass ("Find-ClearRoomLabelPos shifts room label clear of egress polyline (y={0:N2})" -f $lpos.y)
+    } else {
+        Fail ("Find-ClearRoomLabelPos failed to move off egress path y=8 (got y=$($lpos.y))")
+    }
+
     # Test Export-SheetPackage Client-Clean Gate rejects dirty output filename before touching AutoCAD
     $dummyMan = Join-Path $tmp "clean_test_manifest.json"
     [PSCustomObject]@{ project_name = "Clean"; option_code = "A"; sheets = @() } | ConvertTo-Json | Set-Content -Path $dummyMan -Encoding UTF8

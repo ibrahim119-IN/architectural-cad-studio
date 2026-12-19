@@ -457,6 +457,9 @@ function Draw-SpecStudyGraphs {
     $m = Get-SpecBuiltAreaMetrics -Spec $Spec
     $plotArea = $m.PlotArea
     $gfArea   = $m.GfBuiltArea
+    $prof     = Get-SpecProfile -Spec $Spec
+    $MaxGfCoveragePct = $prof.MaxGfCoveragePct
+    $MaxFfCoveragePct = $prof.MaxFfCoveragePct
     $ffArea   = $m.UpperTotalArea
     $whArea   = $m.WarehouseArea
     $gfRetail = $m.GfRetailArea
@@ -470,30 +473,31 @@ function Draw-SpecStudyGraphs {
     $siteObj  = if ($null -ne $Spec.PSObject.Properties['site'] -and $null -ne $Spec.site) { $Spec.site } elseif ($null -ne $Spec.PSObject.Properties['_site'] -and $null -ne $Spec._site) { $Spec._site } else { $null }
     $pb       = $Spec.project.plot_bounds
     $plotW    = if ($null -ne $pb) { [double]$pb.x2 - [double]$pb.x1 } else { 24.0 }
-    $sbDepth  = if ($null -ne $Spec.project.PSObject.Properties['front_setback_y']) { [double]$Spec.project.front_setback_y } else { 0.0 }
-    $sbArea   = [Math]::Round($plotW * $sbDepth, 1)
+    $sbDepth  = [Math]::Max($prof.Setbacks.S, $prof.Setbacks.W)
+    $sbArea   = [Math]::Min($openSite, [Math]::Round($plotW * $sbDepth, 1))
     $sbPct    = [Math]::Round((100.0 * $sbArea / $plotArea), 1)
     $yardArea = [Math]::Max(0.0, [Math]::Round(($openSite - $sbArea), 1))
     $yardPct  = [Math]::Round((100.0 * $yardArea / $plotArea), 1)
 
     $nPk = if ($null -ne $siteObj -and $null -ne $siteObj.PSObject.Properties['parking']) { @($siteObj.parking).Count } else { 0 }
     $nAdaPk = if ($null -ne $siteObj -and $null -ne $siteObj.PSObject.Properties['parking']) { @($siteObj.parking | Where-Object { ($null -ne $_.PSObject.Properties['ada'] -and $_.ada) -or ($null -ne $_.PSObject.Properties['is_ada'] -and $_.is_ada) }).Count } else { 0 }
-    $stW = if ($null -ne $siteObj -and $null -ne $siteObj.PSObject.Properties['street_width_m']) { [double]$siteObj.street_width_m } else { 30.0 }
+    $stW = if ($prof.Streets.Count -gt 0) { [double]$prof.Streets[0].Width } elseif ($null -ne $siteObj -and $null -ne $siteObj.PSObject.Properties['street_width_m']) { [double]$siteObj.street_width_m } else { 20.0 }
+    $stTitle = if ($prof.Streets.Count -gt 0) { ([string]$prof.Streets[0].Name).ToUpper() } elseif ($prof.Typology -eq "villa" -or $prof.Typology -eq "residential") { "RESIDENTIAL STREET" } else { "COMMERCIAL STREET" }
     $nShafts = if ($null -ne $floors[0].PSObject.Properties['shafts'] -and $null -ne $floors[0].shafts) { @($floors[0].shafts).Count } else { 0 }
 
-    $maxEg = 0.0; $maxEgLim = 23.0
+    $maxEg = 0.0; $maxEgLim = $prof.MaxEgressM
     foreach ($fl in $floors) {
         foreach ($ep in @($fl.egress_paths)) {
             $el = 0.0
             for ($k = 0; $k -lt ($ep.points.Count - 1); $k++) {
                 $el += [Math]::Sqrt([Math]::Pow([double]$ep.points[$k+1][0] - [double]$ep.points[$k][0], 2) + [Math]::Pow([double]$ep.points[$k+1][1] - [double]$ep.points[$k][1], 2))
             }
-            if ($el -gt $maxEg) { $maxEg = $el; if ($null -ne $ep.max_length_m) { $maxEgLim = [double]$ep.max_length_m } }
+            if ($el -gt $maxEg) { $maxEg = $el; if ($null -ne $ep.PSObject.Properties['max_length_m'] -and $null -ne $ep.max_length_m) { $maxEgLim = [double]$ep.max_length_m } }
         }
     }
     $egPct = if ($maxEgLim -gt 0.1) { [Math]::Min(100.0, [Math]::Round((100.0 * $maxEg / $maxEgLim), 1)) } else { 0.0 }
 
-    # V6 Outer Double Sheet Frame + Solid Gray Header Band
+    # Outer Double Sheet Frame + Solid Gray Header Band
     Add-Rect      $MS $OriginX $OriginY ($OriginX + $Width) ($OriginY + $Height) "A-TITLE" 0.14 | Out-Null
     Add-Rect      $MS ($OriginX + 0.55) ($OriginY + 0.55) ($OriginX + $Width - 0.55) ($OriginY + $Height - 0.55) "A-TITLE" 0.04 | Out-Null
     Add-HatchRect $MS ($OriginX + 0.55) ($OriginY + $Height - 2.95) ($OriginX + $Width - 0.55) ($OriginY + $Height - 0.55) "SOLID" 1.0 0.0 "A-WALL-PATT" | Out-Null
@@ -517,57 +521,73 @@ function Draw-SpecStudyGraphs {
         Add-Label $MS (($x1 + $x2) * 0.5) ($y2 - 0.62) $Hdr 0.25 (($x2 - $x1) - 0.8) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
     }
 
-    # --- PANEL A (Top-Left): V6 COLOR-FILLED FUNCTIONAL ZONING & ACCESS FLOW ---
-    Draw-V6Panel $xL1 $yT1 $xL2 $yT2 "A. FUNCTIONAL ZONING, CIRCULATION & ALIGNED ACCESS STREAMS"
+    # --- PANEL A (Top-Left): TYPOLOGY-AWARE COLOR-FILLED FUNCTIONAL ZONING & ACCESS FLOW ---
+    $isMixed = ($prof.Typology -eq "mixed_use" -or $prof.HasWarehouse)
+    $isRes   = ($prof.Typology -eq "villa" -or $prof.Typology -eq "residential")
+    $panAHdr = if ($isRes) { "A. RESIDENTIAL FUNCTIONAL ZONING & PRIVACY HIERARCHY" } else { "A. FUNCTIONAL ZONING, CIRCULATION & ALIGNED ACCESS STREAMS" }
+    Draw-V6Panel $xL1 $yT1 $xL2 $yT2 $panAHdr
     $qMid = ($xL1 + $xL2) * 0.5
-    # Solid gray street base bar
     Add-HatchRect $MS ($xL1 + 0.8) ($yT1 + 0.6) ($xL2 - 0.8) ($yT1 + 1.7) "SOLID" 1.0 0.0 "A-GRAPH-GRY" | Out-Null
     Add-Rect      $MS ($xL1 + 0.8) ($yT1 + 0.6) ($xL2 - 0.8) ($yT1 + 1.7) "A-TITLE" 0.03 | Out-Null
-    Add-Label     $MS $qMid ($yT1 + 1.15) ("{0:N1}m COMMERCIAL STREET (3 SEPARATED ACCESS STREAMS)" -f $stW) 0.21 ($pw - 2.2) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+    $stStreams = if ($prof.IsCornerPlot) { "CORNER SITE - DUAL STREET ACCESS" } elseif ($isRes) { "SEPARATED GUEST, FAMILY & CAR ACCESS" } else { "3 SEPARATED ACCESS STREAMS" }
+    $stBarTxt = if ($stTitle -match '^\d+(\.\d+)?\s*M\b') { "$stTitle ($stStreams)" } else { ("{0:N1}m $stTitle ($stStreams)" -f $stW) }
+    Add-Label     $MS $qMid ($yT1 + 1.15) $stBarTxt 0.20 ($pw - 2.2) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
 
     $lx = $xL1 + $pw * 0.19; $mx = $qMid; $rx = $xL1 + $pw * 0.81
     $t1Bot = $yT1 + 2.6; $t1Top = $yT1 + 4.4
     $cY = $yT1 + ($ph - 1.25) * 0.54; $cR = 1.75
     $t3Bot = $yT2 - 3.9; $t3Top = $yT2 - 1.65
 
-    # Tier 1 Solid Color-Filled Access Boxes
+    if ($isMixed) {
+        $t1L = "FRONT PARKING\P$nPk BAYS ($nAdaPk ADA)"; $t1M = "1:12 ADA RAMP\P+ OFFICE LOBBY"; $t1R = "SLIDING GATE\POPEN TO SKY"
+        $c2L = ("RETAIL SHOPS\P(GF FRONT)\P{0:N0} m2" -f $gfRetail); $c2M = "CLOSED STAIR\P+ ADA LIFT\PCORE"; $c2R = ("SERVICE YARD\P{0:N0} m2 OPEN\PK-TURN APRON" -f $yardArea)
+        $t3L = ("UPPER FLOOR OFFICE HQ ({0:N1} m2)\PMAX EGRESS {1:N1}m <= {2:N0}m | OUTWARD ADA WC" -f $ffArea, $maxEg, $maxEgLim)
+        $t3R = ("REAR WAREHOUSE\P{0:N1} m2 | H=6.0m\PALIGNED SHUTTER" -f $whArea)
+        $lnkR = "REAR STAFF"
+    } elseif ($isRes) {
+        $t1L = if ($nPk -gt 0) { "CAR GARAGE / BAY\P$nPk ON-SITE STALLS" } elseif ($prof.HasBasement) { "BASEMENT PARKING\PLEVEL B1 ACCESS" } else { "CAR ACCESS\P& DROP-OFF" }
+        $t1M = "MAIN ENTRY PORCH\P+ FORMAL FOYER"; $t1R = "FRONT YARD GATE\P+ GUARD / SERVICE"
+        $c2L = "GUEST RECEPTION\P& DINING\P(PUBLIC ZONE)"; $c2M = $(if ($prof.HasElevator) { "CENTRAL STAIR\P+ ELEVATOR\PCORE" } else { "CENTRAL\PSTAIRCASE\PCORE" }); $c2R = "FAMILY LIVING\P& KITCHEN\P(SEMI-PRIVATE)"
+        $nFlrs = $floors.Count
+        $t3L = ("PRIVATE BEDROOM SUITES ({0:N1} m2 UPPER)\P{1} STOREYS | EGRESS {2:N1}m <= {3:N0}m" -f $ffArea, $nFlrs, $maxEg, $maxEgLim)
+        $t3R = ("ROOF TERRACES\P& OPEN YARD\P{0:N0} m2 ({1:N0}%)" -f $openSite, $m.OpenSitePct)
+        $lnkR = "FAMILY LINK"
+    } else {
+        $t1L = "VISITOR PARKING\P$nPk BAYS ($nAdaPk ADA)"; $t1M = "MAIN LOBBY\P+ ADA ACCESS"; $t1R = "SERVICE & MEP\PACCESS GATE"
+        $c2L = ("GROUND FLOOR\PPRIMARY ZONE\P{0:N0} m2" -f $m.GfBuiltArea); $c2M = "VERTICAL\PSTAIR / LIFT\PCORE"; $c2R = ("OPEN SITE\P& LANDSCAPE\P{0:N0} m2" -f $openSite)
+        $t3L = ("UPPER FLOOR SUITE ({0:N1} m2)\PMAX EGRESS {1:N1}m <= {2:N0}m" -f $ffArea, $maxEg, $maxEgLim)
+        $t3R = ("ROOF & MEP\PPLANT ZONE\PTOTAL {0:N0} m2" -f $totBua)
+        $lnkR = "SERVICE LINK"
+    }
+
     Add-HatchRect $MS ($lx - 3.2) $t1Bot ($lx + 3.2) $t1Top "SOLID" 1.0 0.0 "A-GRAPH-BLU" | Out-Null; Add-Rect $MS ($lx - 3.2) $t1Bot ($lx + 3.2) $t1Top "A-TITLE" 0.03 | Out-Null
-    Add-Label     $MS $lx (($t1Bot + $t1Top) * 0.5) ("FRONT PARKING\P$nPk BAYS ($nAdaPk ADA)") 0.18 6.0 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
-
+    Add-Label     $MS $lx (($t1Bot + $t1Top) * 0.5) $t1L 0.18 6.0 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
     Add-HatchRect $MS ($mx - 3.1) $t1Bot ($mx + 3.1) $t1Top "SOLID" 1.0 0.0 "A-GRAPH-GRN" | Out-Null; Add-Rect $MS ($mx - 3.1) $t1Bot ($mx + 3.1) $t1Top "A-TITLE" 0.03 | Out-Null
-    Add-Label     $MS $mx (($t1Bot + $t1Top) * 0.5) "1:12 ADA RAMP\P+ OFFICE LOBBY" 0.18 5.8 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
-
+    Add-Label     $MS $mx (($t1Bot + $t1Top) * 0.5) $t1M 0.18 5.8 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
     Add-HatchRect $MS ($rx - 3.2) $t1Bot ($rx + 3.2) $t1Top "SOLID" 1.0 0.0 "A-GRAPH-ORG" | Out-Null; Add-Rect $MS ($rx - 3.2) $t1Bot ($rx + 3.2) $t1Top "A-TITLE" 0.03 | Out-Null
-    Add-Label     $MS $rx (($t1Bot + $t1Top) * 0.5) "SLIDING GATE\POPEN TO SKY" 0.18 6.0 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+    Add-Label     $MS $rx (($t1Bot + $t1Top) * 0.5) $t1R 0.18 6.0 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
 
-    # Tier 2 Circles
-    Add-Circle $MS $lx $cY $cR "A-GLAZ" | Out-Null
-    Add-Label  $MS $lx $cY ("RETAIL SHOPS\P(GF FRONT)\P{0:N0} m2" -f $gfRetail) 0.18 3.2 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
-    Add-Circle $MS $mx $cY ($cR - 0.12) "A-STAIR" | Out-Null
-    Add-Label  $MS $mx $cY "CLOSED STAIR\P+ ADA LIFT\PCORE" 0.17 3.0 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
-    Add-Circle $MS $rx $cY $cR "A-ELEV-SIGN" | Out-Null
-    Add-Label  $MS $rx $cY ("SERVICE YARD\P{0:N0} m2 OPEN\PK-TURN APRON" -f $yardArea) 0.17 3.2 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+    Add-Circle $MS $lx $cY $cR "A-GLAZ" | Out-Null;      Add-Label $MS $lx $cY $c2L 0.17 3.2 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+    Add-Circle $MS $mx $cY ($cR - 0.12) "A-STAIR" | Out-Null; Add-Label $MS $mx $cY $c2M 0.17 3.0 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+    Add-Circle $MS $rx $cY $cR "A-ELEV-SIGN" | Out-Null; Add-Label $MS $rx $cY $c2R 0.17 3.2 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
 
-    # Tier 3 Solid Color-Filled Destination Boxes
     Add-HatchRect $MS ($xL1 + 1.0) $t3Bot ($mx + 3.3) $t3Top "SOLID" 1.0 0.0 "A-GRAPH-GRN" | Out-Null; Add-Rect $MS ($xL1 + 1.0) $t3Bot ($mx + 3.3) $t3Top "A-TITLE" 0.04 | Out-Null
-    Add-Label     $MS (($xL1 + 1.0 + $mx + 3.3) * 0.5) (($t3Bot + $t3Top) * 0.5) ("UPPER FLOOR OFFICE HQ ({0:N1} m2)\PMAX EGRESS {1:N1}m <= {2:N0}m | OUTWARD ADA WC" -f $ffArea, $maxEg, $maxEgLim) 0.18 11.2 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
-
+    Add-Label     $MS (($xL1 + 1.0 + $mx + 3.3) * 0.5) (($t3Bot + $t3Top) * 0.5) $t3L 0.18 11.2 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
     Add-HatchRect $MS ($rx - 3.6) $t3Bot ($xL2 - 1.0) $t3Top "SOLID" 1.0 0.0 "A-GRAPH-ORG" | Out-Null; Add-Rect $MS ($rx - 3.6) $t3Bot ($xL2 - 1.0) $t3Top "A-TITLE" 0.04 | Out-Null
-    Add-Label     $MS (($rx - 3.6 + $xL2 - 1.0) * 0.5) (($t3Bot + $t3Top) * 0.5) ("REAR WAREHOUSE\P{0:N1} m2 | H=6.0m\PALIGNED SHUTTER" -f $whArea) 0.17 6.8 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+    Add-Label     $MS (($rx - 3.6 + $xL2 - 1.0) * 0.5) (($t3Bot + $t3Top) * 0.5) $t3R 0.17 6.8 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
 
-    # Flow Arrows + MEP Stack & Rear Staff Dashed Links
     Add-ArrowLine $MS $lx ($yT1 + 1.7) $lx $t1Bot "A-GLAZ" 0.34; Add-ArrowLine $MS $lx $t1Top $lx ($cY - $cR) "A-GLAZ" 0.34
     Add-ArrowLine $MS $mx ($yT1 + 1.7) $mx $t1Bot "A-STAIR" 0.34; Add-ArrowLine $MS $mx $t1Top $mx ($cY - $cR + 0.12) "A-STAIR" 0.34; Add-ArrowLine $MS $mx ($cY + $cR - 0.12) $mx $t3Bot "A-STAIR" 0.34
     Add-ArrowLine $MS $rx ($yT1 + 1.7) $rx $t1Bot "A-ELEV-SIGN" 0.34; Add-ArrowLine $MS $rx $t1Top $rx ($cY - $cR) "A-ELEV-SIGN" 0.34; Add-ArrowLine $MS $rx ($cY + $cR) $rx $t3Bot "A-ELEV-SIGN" 0.34
     Add-Line      $MS $lx ($cY + $cR) $lx $t3Bot "A-SITE-SETB" 0.7 | Out-Null
     Add-Label     $MS $lx (($cY + $cR + $t3Bot) * 0.5) ("$nShafts STACKED MEP\PSHAFTS (0.00m)") 0.15 4.8 "A-SITE-SETB" "ARCH_BOLD" 5 | Out-Null
     Add-ArrowLine $MS ($rx - $cR) $cY ($mx + $cR - 0.12) $cY "A-SITE-ARROW" 0.30 0.6
-    Add-Label     $MS (($mx + $rx) * 0.5) ($cY - 0.72) "REAR STAFF" 0.15 2.8 "A-SITE-ARROW" "ARCH_BOLD" 5 | Out-Null
+    Add-Label     $MS (($mx + $rx) * 0.5) ($cY - 0.72) $lnkR 0.15 2.8 "A-SITE-ARROW" "ARCH_BOLD" 5 | Out-Null
 
-    # --- PANEL B (Top-Right): V6 BENCHMARK BAR CHART WITH 0%..100% GRIDLINES! ---
-    Draw-V6Panel $xR1 $yT1 $xR2 $yT2 "B. ZONING COVERAGE & SAUDI CODE COMPLIANCE BENCHMARK"
+    # --- PANEL B (Top-Right): CODE COMPLIANCE BENCHMARK (DYNAMIC CODE PROFILE!) ---
+    Draw-V6Panel $xR1 $yT1 $xR2 $yT2 ("B. ZONING COVERAGE & CODE COMPLIANCE (" + $prof.CodeName.ToUpper() + ")")
     $barX0 = $xR1 + 7.2
-    $barMaxW = $pw - 14.2   # Leaves guaranteed right margin for bold labels inside box!
+    $barMaxW = $pw - 14.2
     $gridY1 = $yT1 + 1.65; $gridY2 = $yT2 - 1.75
     foreach ($pct in @(0, 25, 50, 75, 100)) {
         $px = $barX0 + $barMaxW * ($pct / 100.0)
@@ -579,10 +599,11 @@ function Draw-SpecStudyGraphs {
     $gfStB = if ($gfPct -le $MaxGfCoveragePct) { "PASS" } else { "CHECK" }
     $ffStB = if ($ffPct -le $MaxFfCoveragePct) { "PASS" } else { "CHECK" }
     $egStB = if ($maxEg -le $maxEgLim)         { "PASS" } else { "CHECK" }
+    $openRowLbl = if ($isRes) { "Garden & Courtyard" } else { "Open Yard & Drive" }
     $barRows = @(
         @{ Label = "GF BUA Coverage";  Pct = $gfPct;   Lim = $MaxGfCoveragePct; Lay = "A-GRAPH-BLU"; Txt = ("{0:N1}% (MAX {1:N0}% $gfStB)" -f $gfPct, $MaxGfCoveragePct) },
-        @{ Label = "FF BUA Coverage";  Pct = $ffPct;   Lim = $MaxFfCoveragePct; Lay = "A-GRAPH-GRN"; Txt = ("{0:N1}% (MAX {1:N0}% $ffStB)" -f $ffPct, $MaxFfCoveragePct) },
-        @{ Label = "Open Yard & Drive";Pct = $yardPct; Lim = 0.0;               Lay = "A-GRAPH-ORG"; Txt = ("{0:N1}% ({1:N0} m2)" -f $yardPct, $yardArea) },
+        @{ Label = "Upper Coverage";   Pct = $ffPct;   Lim = $MaxFfCoveragePct; Lay = "A-GRAPH-GRN"; Txt = ("{0:N1}% (MAX {1:N0}% $ffStB)" -f $ffPct, $MaxFfCoveragePct) },
+        @{ Label = $openRowLbl;        Pct = $yardPct; Lim = 0.0;               Lay = "A-GRAPH-ORG"; Txt = ("{0:N1}% ({1:N0} m2)" -f $yardPct, $yardArea) },
         @{ Label = "Front Setback";    Pct = $sbPct;   Lim = 0.0;               Lay = "A-GRAPH-PUR"; Txt = ("{0:N1}% ({1:N0} m2)" -f $sbPct, $sbArea) },
         @{ Label = "Max Egress Travel";Pct = $egPct;   Lim = 100.0;             Lay = "A-GRAPH-GRN"; Txt = ("{0:N1}m <= {1:N0}m ($egStB)" -f $maxEg, $maxEgLim) }
     )
@@ -601,73 +622,76 @@ function Draw-SpecStudyGraphs {
         }
         Add-Label $MS ($barX0 + $barMaxW + 0.30) $by $br.Txt 0.18 6.4 "A-ANNO-TEXT" "ARCH_BOLD" 4 | Out-Null
     }
-    Add-Label $MS (($xR1 + $xR2) * 0.5) ($yT1 + 0.55) "RED DASHED MARKERS = SAUDI BUILDING CODE / MUNICIPALITY MAX LIMITS" 0.17 ($pw - 1.2) "A-SITE-BNDY" "ARCH_EN" 5 | Out-Null
+    Add-Label $MS (($xR1 + $xR2) * 0.5) ($yT1 + 0.55) "RED DASHED MARKERS = ACTIVE BUILDING CODE / MUNICIPALITY MAX LIMITS" 0.17 ($pw - 1.2) "A-SITE-BNDY" "ARCH_EN" 5 | Out-Null
 
-    # --- PANEL C (Bottom-Left): V6 4-SLICE BUA DONUT CHART ---
+    # --- PANEL C (Bottom-Left): TYPOLOGY-AWARE 4-SLICE BUA DONUT CHART ---
     Draw-V6Panel $xL1 $yB1 $xL2 $yB2 ("C. BUILT-UP AREA (BUA) PROGRAM DISTRIBUTION ({0:N2} m2)" -f $totBua)
     $dcx = $xL1 + $pw * 0.28; $dcy = $yB1 + ($ph - 1.25) * 0.50
     $rOut = [Math]::Min(4.7, ($ph - 2.8) * 0.44); $rIn = $rOut * 0.52
-    $slices = @(
-        @{ Name = "REAR WAREHOUSE (GF)";       Area = $whArea;   Lay = "A-GRAPH-ORG" },
-        @{ Name = "UPPER FLOOR OFFICE HQ";     Area = $ffArea;   Lay = "A-GRAPH-GRN" },
-        @{ Name = "COMMERCIAL SHOPS (GF)";     Area = $gfRetail; Lay = "A-GRAPH-BLU" },
-        @{ Name = "CORE, LOBBY & MEP ROOMS";   Area = $gfCore;   Lay = "A-GRAPH-PUR" }
-    )
     $angCur = 90.0
     $legY = $yB2 - 2.65
-    foreach ($sl in $slices) {
-        if ([double]$sl.Area -le 0.01 -or $totBua -le 0.01) { continue }
-        $pct = 100.0 * [double]$sl.Area / $totBua
+    foreach ($sl in @($m.ProgramSlices)) {
+        if ([double]$sl.Val -le 0.01 -or $totBua -le 0.01) { continue }
+        $pct = 100.0 * [double]$sl.Val / $totBua
         $angEnd = $angCur - ($pct * 3.6)
         Add-DonutSlice $MS $dcx $dcy $rIn $rOut $angEnd $angCur $sl.Lay
         $angCur = $angEnd
         $lx1 = $xL1 + $pw * 0.55
         Add-HatchRect $MS $lx1 ($legY - 0.44) ($lx1 + 0.90) ($legY + 0.44) "SOLID" 1.0 0.0 $sl.Lay | Out-Null
         Add-Rect      $MS $lx1 ($legY - 0.44) ($lx1 + 0.90) ($legY + 0.44) "A-TITLE" 0.02 | Out-Null
-        Add-Label     $MS ($lx1 + 1.20) ($legY + 0.22) $sl.Name 0.20 ($pw * 0.39) "A-ANNO-TEXT" "ARCH_BOLD" 4 | Out-Null
-        Add-Label     $MS ($lx1 + 1.20) ($legY - 0.30) ("{0:N2} m2  |  {1:N1}%" -f $sl.Area, $pct) 0.19 ($pw * 0.39) "A-AREA-IDEN" "ARCH_EN" 4 | Out-Null
+        Add-Label     $MS ($lx1 + 1.20) ($legY + 0.22) $sl.Name 0.19 ($pw * 0.39) "A-ANNO-TEXT" "ARCH_BOLD" 4 | Out-Null
+        Add-Label     $MS ($lx1 + 1.20) ($legY - 0.30) ("{0:N2} m2  |  {1:N1}%" -f $sl.Val, $pct) 0.18 ($pw * 0.39) "A-AREA-IDEN" "ARCH_EN" 4 | Out-Null
         $legY -= 2.75
     }
     Add-Label $MS $dcx ($dcy + 0.38) ("{0:N2} m2" -f $totBua) 0.36 ($rIn * 1.9) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
     Add-Label $MS $dcx ($dcy - 0.42) ("TOTAL BUA\P(FAR {0:N2})" -f $far) 0.20 ($rIn * 1.9) "A-AREA-IDEN" "ARCH_EN" 5 | Out-Null
 
-    # --- PANEL D (Bottom-Right): V6 AL-MADINAH PALETTE & 3-BAR PARKING/TRUCK CAPACITY STUDY ---
-    Draw-V6Panel $xR1 $yB1 $xR2 $yB2 "D. AL-MADINAH PALETTE & PARKING / TRUCK CAPACITY STUDY"
+    # --- PANEL D (Bottom-Right): DYNAMIC FACADE PALETTE & SITE / PARKING CAPACITY STUDY ---
+    $fp = $prof.FacadePalette
+    $panDHdr = if ($prof.HasTruck) { "D. FACADE PALETTE & PARKING / TRUCK CAPACITY STUDY" } else { "D. ARCHITECTURAL PALETTE & SITE PARKING CAPACITY" }
+    Draw-V6Panel $xR1 $yB1 $xR2 $yB2 $panDHdr
     $px1 = $xR1 + 0.9; $px2 = $xR2 - 0.9; $pTrackW = $px2 - $px1
     $pyTopBar = $yB2 - 2.35; $pyBotBar = $pyTopBar - 1.95
-    Add-Label $MS $px1 ($pyTopBar + 0.55) "AL-MADINAH FACADE COLOR RATIO (GUIDELINE: >=80% LIGHT, <=20% ACCENT):" 0.18 $pTrackW "A-ANNO-TEXT" "ARCH_BOLD" 4 | Out-Null
-    $w1 = $pTrackW * 0.82; $w2 = $pTrackW * 0.12; $w3 = $pTrackW * 0.06
+    Add-Label $MS $px1 ($pyTopBar + 0.55) ($fp.StyleTitle.ToUpper() + " (MATERIAL RATIO):") 0.18 $pTrackW "A-ANNO-TEXT" "ARCH_BOLD" 4 | Out-Null
+    $p1f = [Math]::Max(0.40, [Math]::Min(0.88, $fp.PrimaryPct / 100.0))
+    $a1f = [Math]::Max(0.06, [Math]::Min(0.35, $fp.Accent1Pct / 100.0))
+    $a2f = [Math]::Max(0.04, 1.0 - $p1f - $a1f)
+    $w1 = $pTrackW * $p1f; $w2 = $pTrackW * $a1f; $w3 = $pTrackW * $a2f
     Add-HatchRect $MS $px1 $pyBotBar ($px1 + $w1) $pyTopBar "SOLID" 1.0 0.0 "A-GRAPH-GRY" | Out-Null; Add-Rect $MS $px1 $pyBotBar ($px1 + $w1) $pyTopBar "A-TITLE" 0.03 | Out-Null
     Add-HatchRect $MS ($px1 + $w1) $pyBotBar ($px1 + $w1 + $w2) $pyTopBar "SOLID" 1.0 0.0 "A-COLS-PATT" | Out-Null; Add-Rect $MS ($px1 + $w1) $pyBotBar ($px1 + $w1 + $w2) $pyTopBar "A-TITLE" 0.03 | Out-Null
     Add-HatchRect $MS ($px1 + $w1 + $w2) $pyBotBar $px2 $pyTopBar "SOLID" 1.0 0.0 "A-GRAPH-ORG" | Out-Null; Add-Rect $MS ($px1 + $w1 + $w2) $pyBotBar $px2 $pyTopBar "A-TITLE" 0.03 | Out-Null
-    Add-Line      $MS ($px1 + $pTrackW * 0.80) ($pyBotBar - 0.35) ($px1 + $pTrackW * 0.80) ($pyTopBar + 0.25) "A-GRAPH-RED" 0.5 | Out-Null
-    Add-Label     $MS ($px1 + $w1 * 0.5) (($pyBotBar + $pyTopBar) * 0.5) "82% WARM IVORY / SAND STUCCO (>=80% PASS)" 0.20 ($w1 - 0.5) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
-    Add-Label     $MS ($px1 + $w1 + $w2 * 0.5) ($pyBotBar - 0.45) "12% BASALT" 0.16 2.8 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
-    Add-Label     $MS ($px1 + $w1 + $w2 + $w3 * 0.5) ($pyBotBar - 0.45) "6% ROSH." 0.15 2.2 "A-ELEV-ROSH" "ARCH_BOLD" 5 | Out-Null
+    Add-Label     $MS ($px1 + $w1 * 0.5) (($pyBotBar + $pyTopBar) * 0.5) ("{0:N0}% $($fp.PrimaryLbl)" -f $fp.PrimaryPct) 0.19 ($w1 - 0.5) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+    Add-Label     $MS ($px1 + $w1 + $w2 * 0.5) ($pyBotBar - 0.45) ("{0:N0}% $($fp.Accent1Lbl)" -f $fp.Accent1Pct) 0.15 3.2 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+    Add-Label     $MS ($px1 + $w1 + $w2 + $w3 * 0.5) ($pyBotBar - 0.45) ("{0:N0}% $($fp.Accent2Lbl)" -f $fp.Accent2Pct) 0.14 2.6 "A-ELEV-ROSH" "ARCH_BOLD" 5 | Out-Null
 
-    # Bottom half: 3-Bar Parking & Truck Loading Benchmark Chart
     $divMidY = $pyBotBar - 1.15
     Add-Line  $MS $xR1 $divMidY $xR2 $divMidY "A-TITLE-SUB" | Out-Null
-    Add-Label $MS $px1 ($divMidY - 0.58) ("PARKING SUPPLY ($nPk CARS) & TRUCK LOADING APRON:") 0.18 $pTrackW "A-ANNO-TEXT" "ARCH_BOLD" 4 | Out-Null
+    $capHdr = if ($prof.HasTruck) { "PARKING SUPPLY ($nPk CARS) & TRUCK LOADING APRON:" } elseif ($prof.HasBasement -and $nPk -eq 0) { "BASEMENT PARKING (LEVEL B1) & OPEN SITE PROVISION:" } else { "PARKING SUPPLY ($nPk ON-SITE STALLS) & OPEN SITE PROVISION:" }
+    Add-Label $MS $px1 ($divMidY - 0.58) $capHdr 0.18 $pTrackW "A-ANNO-TEXT" "ARCH_BOLD" 4 | Out-Null
 
-    $reqCars = [Math]::Max(2, [int][Math]::Ceiling(($gfRetail + $ffArea) / 50.0))
-    $maxScale = [Math]::Max(12.0, [Math]::Max($nPk, $reqCars) * 1.35)
+    $reqCars = if ($prof.ParkingDemand -gt 0) { $prof.ParkingDemand } elseif ($prof.Typology -eq "villa") { 2 } else { [Math]::Max(2, [int][Math]::Ceiling(($gfRetail + $ffArea) / 50.0)) }
+    $provVal = if ($nPk -gt 0) { [double]$nPk } elseif ($prof.HasBasement) { [double]$reqCars } else { 0.5 }
+    $maxScale = [Math]::Max(4.0, [Math]::Max($provVal, $reqCars) * 1.35)
     $pkX0 = $xR1 + 7.2; $pkW = $pw - 8.4; $pky = $divMidY - 1.65
-    $trkName = if ($null -ne $siteObj -and $null -ne $siteObj.PSObject.Properties['truck'] -and $null -ne $siteObj.truck) {
-        ("DESIGN TRUCK {0:N1}x{1:N1}m (R={2:N1}m) + 3-PT K-TURN" -f [double]$siteObj.truck.L, [double]$siteObj.truck.W, [double]$siteObj.truck.R_outer)
-    } else { "DEDICATED SERVICE & LOADING APRON" }
-
+    if ($prof.HasTruck) {
+        $trkName = ("DESIGN TRUCK {0:N1}x{1:N1}m (R={2:N1}m) + 3-PT K-TURN" -f [double]$siteObj.truck.L, [double]$siteObj.truck.W, [double]$siteObj.truck.R_outer)
+        $bar3 = @{ Lbl = "Truck Loading"; Val = ($maxScale * 0.85); Txt = $trkName; Lay = "A-GRAPH-ORG" }
+    } else {
+        $bar3 = @{ Lbl = "Open Yard & Garden"; Val = ($maxScale * [Math]::Min(0.95, [Math]::Max(0.20, $m.OpenSitePct / 60.0))); Txt = ("{0:N1} m2 OPEN SITE ({1:N1}% OF PLOT)" -f $openSite, $m.OpenSitePct); Lay = "A-GRAPH-ORG" }
+    }
+    $pkSub1 = if ($prof.HasBasement -and $nPk -eq 0) { ("DEDICATED BASEMENT LEVEL B1 PARKING ({0:N0} m2)" -f $m.BasementArea) } elseif ($isRes) { "$nPk ON-SITE GARAGE / YARD STALLS" } else { "$nPk CARS ($nAdaPk ADA) + OPEN YARD APRON" }
+    $pkSub2 = ("$reqCars CARS CODE REQUIREMENT (" + $prof.ParkingRatioDesc.ToUpper() + ")")
     $pkBars = @(
-        @{ Lbl = "Provided (Design)";  Val = [Math]::Max(1.0, $nPk);     Txt = "$nPk CARS ($nAdaPk ADA) + OPEN YARD APRON"; Lay = "A-GRAPH-GRN" },
-        @{ Lbl = "MOMRAH (1/50 m2)";   Val = [double]$reqCars;           Txt = "$reqCars CARS STD DEMAND (RETAIL + OFFICE)"; Lay = "A-GRAPH-BLU" },
-        @{ Lbl = "Truck Loading";      Val = ($maxScale * 0.85);         Txt = $trkName;                                       Lay = "A-GRAPH-ORG" }
+        @{ Lbl = "Provided (Design)";     Val = $provVal;        Txt = $pkSub1; Lay = "A-GRAPH-GRN" },
+        @{ Lbl = $prof.ParkingRatioDesc;  Val = [double]$reqCars;Txt = $pkSub2; Lay = "A-GRAPH-BLU" },
+        $bar3
     )
     foreach ($pbItem in $pkBars) {
         $bw = [Math]::Min($pkW, $pkW * ($pbItem.Val / $maxScale))
         Add-Rect      $MS $pkX0 ($pky - 0.42) ($pkX0 + $pkW) ($pky + 0.42) "A-GRAPH-GRY" | Out-Null
         Add-HatchRect $MS $pkX0 ($pky - 0.39) ($pkX0 + $bw) ($pky + 0.39) "SOLID" 1.0 0.0 $pbItem.Lay | Out-Null
         Add-Rect      $MS $pkX0 ($pky - 0.39) ($pkX0 + $bw) ($pky + 0.39) "A-TITLE" 0.02 | Out-Null
-        Add-Label     $MS ($pkX0 - 0.35) $pky $pbItem.Lbl 0.18 6.4 "A-ANNO-TEXT" "ARCH_BOLD" 6 | Out-Null
+        Add-Label     $MS ($pkX0 - 0.35) $pky $pbItem.Lbl 0.17 6.4 "A-ANNO-TEXT" "ARCH_BOLD" 6 | Out-Null
         Add-Label     $MS ($pkX0 + 0.25) ($pky - 0.72) $pbItem.Txt 0.15 ($pkW - 0.3) "A-ANNO-TEXT" "ARCH_EN" 4 | Out-Null
         $pky -= 2.15
     }

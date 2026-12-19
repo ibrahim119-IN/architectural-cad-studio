@@ -5,6 +5,20 @@ Every change — by a person or an AI agent — MUST append an entry under the a
 
 ---
 
+## [1.5.0] — Pure-Architectural Universal Typology Engine (Villas, Multi-Storey, Irregular Plots & Roof/Side-Section Sheets)
+### Why
+`v1.4.0` achieved full V6 visual parity on mixed-use commercial/warehouse projects, but several presentation details (Al-Madinah facade/zoning text, rectangular-only plots, single Front Elevation / Section A-A, and 1-row `A-000` layout) assumed a 2-storey rectangular commercial plot. `v1.5.0` generalizes the entire pure-architectural drafting engine to handle **any building typology, plot shape, storey count, or regional code** out-of-the-box.
+
+### Pure-Architectural Engine Upgrades
+- **100% Typology & Code-Agnostic Profile Engine (`cad_helpers.ps1`, `cad_graphs.ps1`, `cad_elev_sect.ps1`):** Added `Get-SpecProfile` reading `project.typology` (`villa`, `residential`, `clinic`, `office`, `mixed_use`), `project.code_profile`, `project.facade_palette`, 4-sided `project.setbacks`, and multi-street `site.streets[]`. Study Graphs (`A-301`), Elevations (`A-201`/`A-202`), Survey Notes, and BUA Donut charts dynamically adapt to each project (e.g., Residential Villa Social/Private/Service/Core breakdown and SBC 1101 limits — zero hardcoded commercial shop or warehouse text on residential villas).
+- **Non-Rectangular / Chamfered Plots & Corner Streets (`cad_helpers.ps1`, `Render-ArchPlan.ps1`, `cad_elev_sect.ps1`):** Added `Get-PolygonArea` (exact Shoelace area for `project.plot_polygon`), legal polygon boundary drafting with angled chamfer dimension callouts, 4-sided setback drawing, multi-street cross-sections for corner plots, and polygon survey vertices in the Elevation/Section Survey Coordinates table.
+- **Basements & Multi-Storey `typical_count` Stacking:** Added `is_basement` / `ffl_m < -0.1` and `typical_count` support across `Get-SpecBuiltAreaMetrics`, `Get-SpecOpeningSchedule` (accurate quantity multipliers + custom `spec_desc`), `Draw-SpecElevation` (above-grade expansion of repeated typical floors + terrace railings), and `Draw-SpecSection` (subterranean basement slab/footings + negative datum tags + full stacked tower section). Also added `is_outdoor: true` support so open roof terraces (`Roof 01`/`Roof 02`) are excluded from indoor BUA and section cut slabs.
+- **Roof & Drainage Plan (`A-10R`) + Secondary Side Elevation & Cross-Section B-B (`A-202`):** Added `Draw-SpecRoofPlan` (`-IncludeRoofPlan` or `project.include_roof_plan`) with merged roof parapet, lower terrace outline, 1.5% slope arrows, `RD-1..RD-4` roof drains, stair/lift penthouse roof, and concealed HVAC/solar pad. Added `-IncludeSecondaryElevSect` (or `site.section_BB_y` / corner plots) to generate Sheet `A-202` with Side Elevation + Cross-Section B-B and dual `A-A`/`B-B` cut lines on all floor plans.
+- **2×2 Master Board Layout (`A-000`) & Global 2D Room Label Collision Solver (`Find-ClearRoomLabelPos`):** Automatically switches `A-000` to a balanced 2-column × 2-row architectural board when `floors >= 3` (maintaining high sheet fill ratio instead of skinny strips), and routes room labels through a 13-candidate global solver avoiding fixtures, MEP shafts, ADA circles, tag bubbles, door swing arcs, egress polylines, and previously placed labels.
+- **7 New Pure-Architectural Extension Packs (`extensions/`):**
+  - Typologies: `residential-villa-sbc1101.md`, `residential-apartment-building.md`, `medical-clinic-office.md`
+  - Regional Codes: `saudi-sbc-riyadh-salmani.md`, `saudi-sbc-jeddah.md`, `uae-dubai-dm.md`, `egypt-building-code.md`
+
 ## [1.4.0] — Full V6 Consultancy-Grade Visual Parity Engine (6-Page Executive Package)
 ### Why
 Side-by-side comparison of `v1.3.1` output against our reference V6 consultancy deliverable (`Madinah_Plot676_Proposal_A_CentralCore.pdf`) showed that while `v1.3.1` fixed crashes and framing, half of V6's architectural presentation craft had remained unported inside bespoke project scripts. `v1.4.0` ports 100% of V6's executive visual language into the universal data-driven plugin engine for ANY `plan_spec.json`.

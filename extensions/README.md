@@ -12,13 +12,20 @@ To add a new module safely, follow `skills/evolve-cad-plugin/SKILL.md`.
 | File | Jurisdiction / Scope | Status |
 | :--- | :--- | :--- |
 | [saudi-sbc-almadinah.md](./codes/saudi-sbc-almadinah.md) | Saudi Building Code (SBC 201/601/701/801), NFPA 13/20/22, MOMRAH Parking & Al-Madinah Urban Identity | Active (`v1.2.0`) |
-| [_TEMPLATE.md](./codes/_TEMPLATE.md) | Reusable template for adding any new country/municipality code pack (Riyadh, Jeddah, UAE/DM, Egypt, IBC, Eurocode, etc.) | Template |
+| [saudi-sbc-riyadh-salmani.md](./codes/saudi-sbc-riyadh-salmani.md) | Saudi Building Code (SBC 1101/201/601/801), Riyadh Municipality & Salmani / Najdi Urban Identity | Active (`v1.5.0`) |
+| [saudi-sbc-jeddah.md](./codes/saudi-sbc-jeddah.md) | Saudi Building Code (SBC 1101/201/601/801), Jeddah Municipality Coastal / Hijazi Identity & Groundwater Rules | Active (`v1.5.0`) |
+| [uae-dubai-dm.md](./codes/uae-dubai-dm.md) | Dubai Municipality Building Regulations, UAE Fire & Life Safety Code & Al Sa'fat Green Building Standards | Active (`v1.5.0`) |
+| [egypt-building-code.md](./codes/egypt-building-code.md) | Egyptian Unified Building Law 119/2008, NUCA New Cities Setbacks & Egyptian Fire Protection Code (ECP) | Active (`v1.5.0`) |
+| [_TEMPLATE.md](./codes/_TEMPLATE.md) | Reusable template for adding any new country/municipality code pack (IBC, Eurocode, Qatar QCS, etc.) | Template |
 
 ### 2. Building Typology Blueprints (`extensions/templates/`)
 | File | Building Typology | Status |
 | :--- | :--- | :--- |
 | [mixed-use-commercial-warehouse.md](./templates/mixed-use-commercial-warehouse.md) | Ground-Floor Retail Shops + Upper Office HQ + Rear Warehouse & Maneuvering Yard (Dual-Proposal Pattern A/B) | Active (`v1.0.0`) |
-| [_TEMPLATE.md](./templates/_TEMPLATE.md) | Reusable template for new typologies (Residential Villa, Clinic, Mosque, Warehouse, Office Tower, Hotel) | Template |
+| [residential-villa-sbc1101.md](./templates/residential-villa-sbc1101.md) | Detached / Corner Residential Villa (GF + First/Typical + Penthouse/Annex, Majlis/Living Zoning, Guard & Garage) | Active (`v1.5.0`) |
+| [residential-apartment-building.md](./templates/residential-apartment-building.md) | Multi-Storey Residential Apartment Building (Basement Parking + GF Lobby/Units + `typical_count` Repeated Floors + Roof) | Active (`v1.5.0`) |
+| [medical-clinic-office.md](./templates/medical-clinic-office.md) | Medical Clinic / Polyclinic & Commercial Office Building (Patient/Staff Segregation, Accessible Toilets, MEP Shafts) | Active (`v1.5.0`) |
+| [_TEMPLATE.md](./templates/_TEMPLATE.md) | Reusable template for new typologies (Mosque, School, Hotel, Logistics Hub, Industrial Plant) | Template |
 
 ### 3. CAD Primitive & Block Packs (`extensions/blocks/`)
 Auto-loaded at runtime whenever a CAD drafting script runs `Get-ArchBlockExtensionPaths | ForEach-Object { . $_ }` after sourcing `cad_helpers.ps1` (any `*.ps1` NOT starting with `_`).

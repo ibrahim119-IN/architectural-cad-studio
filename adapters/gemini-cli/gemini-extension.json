@@ -1,6 +1,6 @@
 {
   "name": "arch-cad-studio",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Open-source (GNU AGPLv3), extensible multi-agent architectural design, Gate 0 mathematical clash validation, AutoCAD COM drafting, and client-clean PDF delivery studio.",
   "contextFileName": "rules/AGENTS.md"
 }

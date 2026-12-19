@@ -791,6 +791,7 @@ function Get-SpecOpeningSchedule {
     }
     foreach ($fl in @($Spec.floors)) {
         $fid = [string]$fl.id
+        $typMult = if ($null -ne $fl.PSObject.Properties['typical_count'] -and [int]$fl.typical_count -gt 1) { [int]$fl.typical_count } else { 1 }
         foreach ($d in @($fl.doors)) {
             if ($null -eq $d) { continue }
             $w = if ([string]$d.orientation -eq "H") { [double]$d.x2 - [double]$d.x1 } else { [double]$d.y2 - [double]$d.y1 }
@@ -798,7 +799,9 @@ function Get-SpecOpeningSchedule {
             $tag = [string]$d.tag
             $key = "{0}|{1:N2}x{2:N2}" -f $tag, $w, $h
             if (-not $doorMap.ContainsKey($key)) {
-                $desc = if ($null -ne $d.PSObject.Properties['description'] -and -not [string]::IsNullOrWhiteSpace([string]$d.description)) {
+                $desc = if ($null -ne $d.PSObject.Properties['spec_desc'] -and -not [string]::IsNullOrWhiteSpace([string]$d.spec_desc)) {
+                    [string]$d.spec_desc
+                } elseif ($null -ne $d.PSObject.Properties['description'] -and -not [string]::IsNullOrWhiteSpace([string]$d.description)) {
                     [string]$d.description
                 } elseif ($tag -match "^FE") {
                     "1-hr fire-rated steel exit door w/ panic bar"
@@ -816,7 +819,7 @@ function Get-SpecOpeningSchedule {
                     Qty = 0; FloorSet = (New-Object System.Collections.Generic.HashSet[string]); Floors = @(); Desc = $desc
                 }
             }
-            $doorMap[$key].Qty++
+            $doorMap[$key].Qty += $typMult
             $null = $doorMap[$key].FloorSet.Add($fid)
         }
         foreach ($o in @($fl.windows)) {
@@ -828,7 +831,9 @@ function Get-SpecOpeningSchedule {
             $sill = if ($null -ne $o.PSObject.Properties['sill_m'] -and $null -ne $o.sill_m) { [double]$o.sill_m } elseif ($isSf) { 0.00 } else { 0.95 }
             $key = "{0}|{1:N2}x{2:N2}" -f $tag, $w, $h
             if (-not $winMap.ContainsKey($key)) {
-                $desc = if ($null -ne $o.PSObject.Properties['description'] -and -not [string]::IsNullOrWhiteSpace([string]$o.description)) {
+                $desc = if ($null -ne $o.PSObject.Properties['spec_desc'] -and -not [string]::IsNullOrWhiteSpace([string]$o.spec_desc)) {
+                    [string]$o.spec_desc
+                } elseif ($null -ne $o.PSObject.Properties['description'] -and -not [string]::IsNullOrWhiteSpace([string]$o.description)) {
                     [string]$o.description
                 } elseif ($null -ne $o.PSObject.Properties['roshan_depth_m'] -and [double]$o.roshan_depth_m -gt 0) {
                     ("Roshan bay window + mashrabiya, proj. {0:N2}m" -f [double]$o.roshan_depth_m)
@@ -842,7 +847,7 @@ function Get-SpecOpeningSchedule {
                     Qty = 0; FloorSet = (New-Object System.Collections.Generic.HashSet[string]); Floors = @(); Desc = $desc
                 }
             }
-            $winMap[$key].Qty++
+            $winMap[$key].Qty += $typMult
             $null = $winMap[$key].FloorSet.Add($fid)
         }
         foreach ($rs in @($fl.rolling_shutters)) {
@@ -853,7 +858,9 @@ function Get-SpecOpeningSchedule {
             $tag = [string]$rs.tag
             $key = "{0}|{1:N2}x{2:N2}" -f $tag, $w, $h
             if (-not $winMap.ContainsKey($key)) {
-                $desc = if ($null -ne $rs.PSObject.Properties['description'] -and -not [string]::IsNullOrWhiteSpace([string]$rs.description)) {
+                $desc = if ($null -ne $rs.PSObject.Properties['spec_desc'] -and -not [string]::IsNullOrWhiteSpace([string]$rs.spec_desc)) {
+                    [string]$rs.spec_desc
+                } elseif ($null -ne $rs.PSObject.Properties['description'] -and -not [string]::IsNullOrWhiteSpace([string]$rs.description)) {
                     [string]$rs.description
                 } else {
                     "Motorized insulated galvanized steel rolling shutter"
@@ -863,7 +870,7 @@ function Get-SpecOpeningSchedule {
                     Qty = 0; FloorSet = (New-Object System.Collections.Generic.HashSet[string]); Floors = @(); Desc = $desc
                 }
             }
-            $winMap[$key].Qty++
+            $winMap[$key].Qty += $typMult
             $null = $winMap[$key].FloorSet.Add($fid)
         }
     }
@@ -923,6 +930,7 @@ function Get-SpecFloorBuiltRects {
     if ($null -eq $Floor) { return @() }
     foreach ($rm in @($Floor.rooms)) {
         if ($null -eq $rm) { continue }
+        if ($null -ne $rm.PSObject.Properties['is_outdoor'] -and [bool]$rm.is_outdoor) { continue }
         foreach ($rr in @($rm.rects)) { if ($null -ne $rr) { $null = $rects.Add($rr) } }
     }
     foreach ($w in @($Floor.walls)) { if ($null -ne $w) { $null = $rects.Add($w) } }
@@ -943,33 +951,248 @@ function Get-SpecFloorBuiltRects {
     return $rects.ToArray()
 }
 
+function Get-PolygonArea {
+    param([object[]]$Points)
+    $pts = @($Points)
+    if ($pts.Count -lt 3) { return 0.0 }
+    $sum = 0.0
+    for ($i = 0; $i -lt $pts.Count; $i++) {
+        $j = ($i + 1) % $pts.Count
+        $x1 = [double]$pts[$i][0]; $y1 = [double]$pts[$i][1]
+        $x2 = [double]$pts[$j][0]; $y2 = [double]$pts[$j][1]
+        $sum += ($x1 * $y2 - $x2 * $y1)
+    }
+    return [Math]::Round([Math]::Abs($sum) * 0.5, 2)
+}
+
+function Get-SpecProfile {
+    param($Spec)
+    # 100% Typology & Code-Agnostic Profile Resolver (reads project.typology, code_profile, facade_palette, setbacks, streets)
+    $proj = $Spec.project
+    $siteObj = if ($null -ne $Spec.PSObject.Properties['site'] -and $null -ne $Spec.site) { $Spec.site } elseif ($null -ne $Spec.PSObject.Properties['_site'] -and $null -ne $Spec._site) { $Spec._site } else { $null }
+    $floors = @($Spec.floors | Sort-Object { if ($null -ne $_.ffl_m) { [double]$_.ffl_m } else { 0.0 } })
+
+    $hasWarehouse = $false; $hasRetail = $false; $hasBedrooms = $false; $hasClinic = $false
+    $hasRoshans = $false; $hasElevator = $false; $hasBasement = $false; $maxTypicalCount = 1
+    foreach ($fl in $floors) {
+        if ($null -ne $fl.PSObject.Properties['typical_count'] -and [int]$fl.typical_count -gt $maxTypicalCount) { $maxTypicalCount = [int]$fl.typical_count }
+        if (($null -ne $fl.PSObject.Properties['is_basement'] -and [bool]$fl.is_basement) -or ($null -ne $fl.PSObject.Properties['ffl_m'] -and [double]$fl.ffl_m -lt -0.1)) { $hasBasement = $true }
+        if ($null -ne $fl.PSObject.Properties['elevator'] -and $null -ne $fl.elevator) { $hasElevator = $true }
+        foreach ($env in @($fl.allowed_envelope_rects)) {
+            if ($null -ne $env -and $null -ne $env.PSObject.Properties['id'] -and [string]$env.id -match "WAREHOUSE|WH") { $hasWarehouse = $true }
+        }
+        foreach ($rm in @($fl.rooms)) {
+            if ($null -eq $rm) { continue }
+            $rN1 = if ($null -ne $rm.PSObject.Properties['name']) { [string]$rm.name } else { "" }
+            $rI1 = if ($null -ne $rm.PSObject.Properties['id'])   { [string]$rm.id }   else { "" }
+            $rn = ($rN1 + " " + $rI1).ToUpper()
+            if ($rn -match "WAREHOUSE") { $hasWarehouse = $true }
+            if ($rn -match "SHOP|RETAIL|SHOWROOM") { $hasRetail = $true }
+            if ($rn -match "BEDROOM|MAJLIS|MAJLES|LIVING|DINING|MASTER|DRESSING|JACUZZI|MAID") { $hasBedrooms = $true }
+            if ($rn -match "CLINIC|EXAM|TREATMENT|PHARMACY|TRIAGE|LAB") { $hasClinic = $true }
+        }
+        foreach ($w in @($fl.windows)) {
+            if ($null -ne $w -and $null -ne $w.PSObject.Properties['roshan_depth_m'] -and [double]$w.roshan_depth_m -gt 0.05) { $hasRoshans = $true }
+        }
+    }
+    $hasTruck = ($null -ne $siteObj -and $null -ne $siteObj.PSObject.Properties['truck'] -and $null -ne $siteObj.truck)
+
+    $typology = if ($null -ne $proj -and $null -ne $proj.PSObject.Properties['typology'] -and -not [string]::IsNullOrWhiteSpace([string]$proj.typology)) {
+        ([string]$proj.typology).ToLower()
+    } elseif ($hasWarehouse -or ($hasRetail -and -not $hasBedrooms)) {
+        "mixed_use"
+    } elseif ($hasClinic) {
+        "clinic"
+    } elseif ($hasBedrooms) {
+        if ($maxTypicalCount -gt 1 -or $floors.Count -ge 4) { "residential" } else { "villa" }
+    } else {
+        "office"
+    }
+
+    $cp = if ($null -ne $proj -and $null -ne $proj.PSObject.Properties['code_profile'] -and $null -ne $proj.code_profile) { $proj.code_profile } else { $null }
+    $codeName = if ($null -ne $cp -and $null -ne $cp.PSObject.Properties['name'] -and -not [string]::IsNullOrWhiteSpace([string]$cp.name)) {
+        [string]$cp.name
+    } else {
+        switch ($typology) {
+            "villa"       { "SBC 1101 Residential Villa Code" }
+            "residential" { "SBC 201 Multi-Family Residential Code" }
+            "clinic"      { "SBC 201 / MOH Healthcare Facility Code" }
+            "office"      { "SBC 201 Commercial Office Code" }
+            default       { "SBC 201 / 601 / 701 / 801" }
+        }
+    }
+    $maxGfPct = if ($null -ne $cp -and $null -ne $cp.PSObject.Properties['max_gf_coverage_pct'] -and [double]$cp.max_gf_coverage_pct -gt 0) { [double]$cp.max_gf_coverage_pct } else { 60.0 }
+    $maxFfPct = if ($null -ne $cp -and $null -ne $cp.PSObject.Properties['max_ff_coverage_pct'] -and [double]$cp.max_ff_coverage_pct -gt 0) {
+        [double]$cp.max_ff_coverage_pct
+    } elseif ($typology -eq "villa" -or $typology -eq "residential") { 65.0 } else { 70.0 }
+    $maxEgM = if ($null -ne $cp -and $null -ne $cp.PSObject.Properties['max_egress_m'] -and [double]$cp.max_egress_m -gt 0) {
+        [double]$cp.max_egress_m
+    } elseif ($null -ne $proj -and $null -ne $proj.PSObject.Properties['tolerances'] -and $null -ne $proj.tolerances.PSObject.Properties['max_egress_travel_m']) {
+        [double]$proj.tolerances.max_egress_travel_m
+    } else { 23.0 }
+
+    $pkRatioLabel = if ($null -ne $cp -and $null -ne $cp.PSObject.Properties['parking_ratio_desc'] -and -not [string]::IsNullOrWhiteSpace([string]$cp.parking_ratio_desc)) {
+        [string]$cp.parking_ratio_desc
+    } else {
+        switch ($typology) {
+            "villa"       { "SBC 1101 (2 Cars/Villa)" }
+            "residential" { "MOMRAH (1-1.5/Unit)" }
+            "clinic"      { "MOH (1/30 m2)" }
+            default       { "MOMRAH (1/50 m2)" }
+        }
+    }
+    $pkDemandOverride = if ($null -ne $cp -and $null -ne $cp.PSObject.Properties['parking_demand_count'] -and $null -ne $cp.parking_demand_count) { [int]$cp.parking_demand_count } else { -1 }
+
+    $fp = if ($null -ne $proj -and $null -ne $proj.PSObject.Properties['facade_palette'] -and $null -ne $proj.facade_palette) { $proj.facade_palette } else { $null }
+    $palStyle = if ($null -ne $fp -and $null -ne $fp.PSObject.Properties['style_title'] -and -not [string]::IsNullOrWhiteSpace([string]$fp.style_title)) {
+        [string]$fp.style_title
+    } else {
+        switch ($typology) {
+            "villa"       { "CONTEMPORARY RESIDENTIAL VILLA PALETTE" }
+            "residential" { "CONTEMPORARY RESIDENTIAL FACADE PALETTE" }
+            "clinic"      { "HEALTHCARE ARCHITECTURAL FACADE PALETTE" }
+            "office"      { "CONTEMPORARY CORPORATE FACADE PALETTE" }
+            default       { "AL-MADINAH URBAN IDENTITY PALETTE" }
+        }
+    }
+    $p1Lbl = if ($null -ne $fp -and $null -ne $fp.PSObject.Properties['primary_label']) { [string]$fp.primary_label } elseif ($typology -eq "villa") { "WARM LIMESTONE / TEXTURED STUCCO" } elseif ($typology -eq "mixed_use") { "WARM IVORY / SAND STUCCO" } else { "ARCHITECTURAL STUCCO / PRECAST" }
+    $p1Pct = if ($null -ne $fp -and $null -ne $fp.PSObject.Properties['primary_pct'])   { [double]$fp.primary_pct } elseif ($typology -eq "mixed_use") { 82.0 } else { 76.0 }
+    $a1Lbl = if ($null -ne $fp -and $null -ne $fp.PSObject.Properties['accent1_label']) { [string]$fp.accent1_label } elseif ($typology -eq "mixed_use") { "BASALT" } else { "STONE" }
+    $a1Pct = if ($null -ne $fp -and $null -ne $fp.PSObject.Properties['accent1_pct'])   { [double]$fp.accent1_pct } elseif ($typology -eq "mixed_use") { 12.0 } else { 15.0 }
+    $a2Lbl = if ($null -ne $fp -and $null -ne $fp.PSObject.Properties['accent2_label']) { [string]$fp.accent2_label } elseif ($hasRoshans -or $typology -eq "mixed_use") { "ROSH." } else { "GLAZING" }
+    $a2Pct = if ($null -ne $fp -and $null -ne $fp.PSObject.Properties['accent2_pct'])   { [double]$fp.accent2_pct } else { [Math]::Max(4.0, 100.0 - $p1Pct - $a1Pct) }
+    $palNotes = @(if ($null -ne $fp -and $null -ne $fp.PSObject.Properties['notes'] -and $null -ne $fp.notes) { $fp.notes })
+
+    $sbN = 0.0; $sbS = 0.0; $sbE = 0.0; $sbW = 0.0
+    if ($null -ne $proj -and $null -ne $proj.PSObject.Properties['setbacks'] -and $null -ne $proj.setbacks) {
+        $sb = $proj.setbacks
+        if ($null -ne $sb.PSObject.Properties['N']) { $sbN = [double]$sb.N }
+        if ($null -ne $sb.PSObject.Properties['S']) { $sbS = [double]$sb.S }
+        if ($null -ne $sb.PSObject.Properties['E']) { $sbE = [double]$sb.E }
+        if ($null -ne $sb.PSObject.Properties['W']) { $sbW = [double]$sb.W }
+    } elseif ($null -ne $cp -and $null -ne $cp.PSObject.Properties['setbacks'] -and $null -ne $cp.setbacks) {
+        $sb = $cp.setbacks
+        if ($null -ne $sb.PSObject.Properties['N']) { $sbN = [double]$sb.N }
+        if ($null -ne $sb.PSObject.Properties['S']) { $sbS = [double]$sb.S }
+        if ($null -ne $sb.PSObject.Properties['E']) { $sbE = [double]$sb.E }
+        if ($null -ne $sb.PSObject.Properties['W']) { $sbW = [double]$sb.W }
+    } else {
+        if ($null -ne $proj -and $null -ne $proj.PSObject.Properties['front_setback_y']) { $sbS = [double]$proj.front_setback_y }
+        if ($null -ne $proj -and $null -ne $proj.PSObject.Properties['front_setback_x']) { $sbW = [double]$proj.front_setback_x }
+    }
+
+    $streetsList = New-Object System.Collections.ArrayList
+    if ($null -ne $siteObj -and $null -ne $siteObj.PSObject.Properties['streets'] -and $null -ne $siteObj.streets) {
+        foreach ($st in @($siteObj.streets)) {
+            if ($null -eq $st) { continue }
+            $sd = if ($null -ne $st.PSObject.Properties['side']) { ([string]$st.side).ToUpper().Substring(0,1) } else { "S" }
+            $sw = if ($null -ne $st.PSObject.Properties['width_m']) { [double]$st.width_m } else { 15.0 }
+            $sn = if ($null -ne $st.PSObject.Properties['name'] -and -not [string]::IsNullOrWhiteSpace([string]$st.name)) { [string]$st.name } else { if ($typology -eq "villa") { "RESIDENTIAL STREET" } else { "COMMERCIAL STREET" } }
+            $null = $streetsList.Add([PSCustomObject]@{ Side = $sd; Width = $sw; Name = $sn })
+        }
+    } else {
+        $stSide = Get-SpecStreetSide -Spec $Spec
+        $stW = if ($null -ne $siteObj -and $null -ne $siteObj.PSObject.Properties['street_width_m'] -and $null -ne $siteObj.street_width_m) { [double]$siteObj.street_width_m } else { 0.0 }
+        if ($stW -gt 0.0) {
+            $sn = if ($typology -eq "villa") { "RESIDENTIAL STREET" } else { "COMMERCIAL STREET" }
+            $null = $streetsList.Add([PSCustomObject]@{ Side = $stSide; Width = $stW; Name = $sn })
+        }
+    }
+
+    return [PSCustomObject]@{
+        Typology         = $typology
+        CodeName         = $codeName
+        MaxGfCoveragePct = $maxGfPct
+        MaxFfCoveragePct = $maxFfPct
+        MaxEgressM       = $maxEgM
+        ParkingRatioDesc = $pkRatioLabel
+        ParkingDemand    = $pkDemandOverride
+        FacadePalette    = [PSCustomObject]@{
+            StyleTitle = $palStyle
+            PrimaryLbl = $p1Lbl; PrimaryPct = $p1Pct
+            Accent1Lbl = $a1Lbl; Accent1Pct = $a1Pct
+            Accent2Lbl = $a2Lbl; Accent2Pct = $a2Pct
+            Notes      = $palNotes
+        }
+        Setbacks         = [PSCustomObject]@{ N = $sbN; S = $sbS; E = $sbE; W = $sbW }
+        Streets          = $streetsList.ToArray()
+        IsCornerPlot     = ($streetsList.Count -ge 2)
+        HasWarehouse     = $hasWarehouse
+        HasRetail        = $hasRetail
+        HasBedrooms      = $hasBedrooms
+        HasTruck         = $hasTruck
+        HasRoshans       = $hasRoshans
+        HasElevator      = $hasElevator
+        HasBasement      = $hasBasement
+        HasPolygon       = ($null -ne $proj -and $null -ne $proj.PSObject.Properties['plot_polygon'] -and @($proj.plot_polygon).Count -ge 3)
+    }
+}
+
+function Get-SpecGroundFloorId {
+    param($Spec)
+    if ($null -ne $Spec.project -and $null -ne $Spec.project.PSObject.Properties['ground_floor_id'] -and -not [string]::IsNullOrWhiteSpace([string]$Spec.project.ground_floor_id)) {
+        return [string]$Spec.project.ground_floor_id
+    }
+    $fls = @($Spec.floors | Sort-Object { if ($null -ne $_.ffl_m) { [double]$_.ffl_m } else { 0.0 } })
+    foreach ($f in $fls) {
+        if ([string]$f.id -eq "GF") { return "GF" }
+    }
+    foreach ($f in $fls) {
+        $isB = (($null -ne $f.PSObject.Properties['is_basement'] -and [bool]$f.is_basement) -or ($null -ne $f.PSObject.Properties['ffl_m'] -and [double]$f.ffl_m -lt -0.1))
+        if (-not $isB) { return [string]$f.id }
+    }
+    if ($fls.Count -gt 0) { return [string]$fls[0].id }
+    return "GF"
+}
+
 function Get-SpecBuiltAreaMetrics {
     param($Spec)
     $pb = $Spec.project.plot_bounds
-    $plotArea = if ($null -ne $pb) { ([double]$pb.x2 - [double]$pb.x1) * ([double]$pb.y2 - [double]$pb.y1) } else { 1.0 }
+    $plotArea = if ($null -ne $Spec.project.PSObject.Properties['plot_polygon'] -and @($Spec.project.plot_polygon).Count -ge 3) {
+        Get-PolygonArea -Points @($Spec.project.plot_polygon)
+    } elseif ($null -ne $pb) {
+        ([double]$pb.x2 - [double]$pb.x1) * ([double]$pb.y2 - [double]$pb.y1)
+    } else { 1.0 }
     if ($plotArea -le 0.0) { $plotArea = 1.0 }
 
+    $profile = Get-SpecProfile -Spec $Spec
     $floors = @($Spec.floors | Sort-Object { if ($null -ne $_.ffl_m) { [double]$_.ffl_m } else { 0.0 } })
-    $gfId = if ($null -ne $Spec.project.PSObject.Properties['ground_floor_id']) { [string]$Spec.project.ground_floor_id } else { [string]$floors[0].id }
+    $gfId = Get-SpecGroundFloorId -Spec $Spec
 
     $floorMetrics = New-Object System.Collections.ArrayList
-    $gfBuilt = 0.0; $whBuilt = 0.0; $upperBuilt = 0.0; $totBua = 0.0
+    $gfBuilt = 0.0; $whBuilt = 0.0; $upperBuilt = 0.0; $baseBuilt = 0.0; $totBua = 0.0
+    $catSocial = 0.0; $catPrivate = 0.0; $catService = 0.0; $catCore = 0.0
 
     foreach ($fl in $floors) {
         $builtRects = Get-SpecFloorBuiltRects -Floor $fl
         $fArea = Get-RectUnionArea -Rects $builtRects
+        $typMult = if ($null -ne $fl.PSObject.Properties['typical_count'] -and [int]$fl.typical_count -gt 1) { [int]$fl.typical_count } else { 1 }
+        $isBase = (($null -ne $fl.PSObject.Properties['is_basement'] -and [bool]$fl.is_basement) -or ($null -ne $fl.PSObject.Properties['ffl_m'] -and [double]$fl.ffl_m -lt -0.1))
         $netRoomArea = 0.0
         foreach ($rm in @($fl.rooms)) {
+            $rA = 0.0
             foreach ($rr in @($rm.rects)) {
-                $netRoomArea += ([double]$rr.x2 - [double]$rr.x1) * ([double]$rr.y2 - [double]$rr.y1)
+                $rA += ([double]$rr.x2 - [double]$rr.x1) * ([double]$rr.y2 - [double]$rr.y1)
             }
+            $netRoomArea += $rA
+            $rN2 = if ($null -ne $rm.PSObject.Properties['name']) { [string]$rm.name } else { "" }
+            $rI2 = if ($null -ne $rm.PSObject.Properties['id'])   { [string]$rm.id }   else { "" }
+            $rmNm = ($rN2 + " " + $rI2).ToUpper()
+            $wA = $rA * $typMult
+            if (($null -ne $rm.PSObject.Properties['is_outdoor'] -and [bool]$rm.is_outdoor) -or $rmNm -match "ROOF|TERRACE|OPEN") { continue }
+            if ($rmNm -match "BEDROOM|MASTER|DRESSING|SUITE|JACUZZI|SLEEP") { $catPrivate += $wA }
+            elseif ($rmNm -match "LIVING|RECEPTION|DINING|MAJLIS|MAJLES|CINEMA|LOUNGE|FAMILY|SALON|MEETING|EXAM|CLINIC") { $catSocial += $wA }
+            elseif ($rmNm -match "KITCHEN|WC|W\.C|BATH|LAUNDRY|MAID|STORE|PANTRY|WASH|UTILITY|GUARD|GARAGE|PARKING") { $catService += $wA }
+            else { $catCore += $wA }
         }
-        $totBua += $fArea
+        $effArea = $fArea * $typMult
+        $totBua += $effArea
         $isGf = ([string]$fl.id -eq $gfId)
-        if ($isGf) {
+        if ($isBase) {
+            $baseBuilt += $effArea
+        } elseif ($isGf) {
             $gfBuilt = $fArea
-            # Compute warehouse portion strictly from built rects inside any WAREHOUSE/WH envelope or room!
-            $whEnvs = @($fl.allowed_envelope_rects | Where-Object { [string]$_.id -match "WAREHOUSE|WH" })
+            $whEnvs = @($fl.allowed_envelope_rects | Where-Object { $null -ne $_ -and $null -ne $_.PSObject.Properties['id'] -and [string]$_.id -match "WAREHOUSE|WH" })
             $whRects = New-Object System.Collections.ArrayList
             if ($whEnvs.Count -gt 0) {
                 foreach ($br in $builtRects) {
@@ -991,20 +1214,24 @@ function Get-SpecBuiltAreaMetrics {
             }
             $whBuilt = Get-RectUnionArea -Rects ($whRects.ToArray())
         } else {
-            $upperBuilt += $fArea
+            $upperBuilt += $effArea
         }
         $null = $floorMetrics.Add([PSCustomObject]@{
-            FloorId     = [string]$fl.id
-            IsGround    = $isGf
-            BuiltArea   = [Math]::Round($fArea, 2)
-            NetRoomArea = [Math]::Round($netRoomArea, 2)
-            CoveragePct = [Math]::Round((100.0 * $fArea / $plotArea), 1)
+            FloorId      = [string]$fl.id
+            IsGround     = $isGf
+            IsBasement   = $isBase
+            TypicalCount = $typMult
+            BuiltArea    = [Math]::Round($fArea, 2)
+            TotalBuilt   = [Math]::Round($effArea, 2)
+            NetRoomArea  = [Math]::Round($netRoomArea, 2)
+            CoveragePct  = [Math]::Round((100.0 * $fArea / $plotArea), 1)
         })
     }
     $gfFront = [Math]::Max(0.0, [Math]::Round(($gfBuilt - $whBuilt), 2))
-    # Estimate GF vertical core & circulation area (lobby, stair, elevator, rear passage) for 4-slice BUA Donut!
+    $gfFloorObj = @($floors | Where-Object { [string]$_.id -eq $gfId } | Select-Object -First 1)
+    $gfRef = if ($gfFloorObj.Count -gt 0) { $gfFloorObj[0] } else { $floors[0] }
     $coreRects = New-Object System.Collections.ArrayList
-    foreach ($rm in @($floors[0].rooms)) {
+    foreach ($rm in @($gfRef.rooms)) {
         $rmNm = if ($null -ne $rm.PSObject.Properties['name']) { [string]$rm.name } else { "" }
         $rmId = if ($null -ne $rm.PSObject.Properties['id'])   { [string]$rm.id }   else { "" }
         $rn = ($rmNm + " " + $rmId)
@@ -1012,18 +1239,50 @@ function Get-SpecBuiltAreaMetrics {
             foreach ($rr in @($rm.rects)) { if ($null -ne $rr) { $null = $coreRects.Add($rr) } }
         }
     }
-    if ($null -ne $floors[0].PSObject.Properties['stairs'] -and $null -ne $floors[0].stairs) {
-        foreach ($st in @($floors[0].stairs)) { if ($null -ne $st -and $null -ne $st.PSObject.Properties['enclosure_clear'] -and $null -ne $st.enclosure_clear) { $null = $coreRects.Add($st.enclosure_clear) } }
+    if ($null -ne $gfRef.PSObject.Properties['stairs'] -and $null -ne $gfRef.stairs) {
+        foreach ($st in @($gfRef.stairs)) { if ($null -ne $st -and $null -ne $st.PSObject.Properties['enclosure_clear'] -and $null -ne $st.enclosure_clear) { $null = $coreRects.Add($st.enclosure_clear) } }
     }
-    if ($null -ne $floors[0].PSObject.Properties['elevator'] -and $null -ne $floors[0].elevator -and $null -ne $floors[0].elevator.cab) { $null = $coreRects.Add($floors[0].elevator.cab) }
+    if ($null -ne $gfRef.PSObject.Properties['elevator'] -and $null -ne $gfRef.elevator -and $null -ne $gfRef.elevator.cab) { $null = $coreRects.Add($gfRef.elevator.cab) }
     $gfCoreArea = [Math]::Min($gfFront, (Get-RectUnionArea -Rects ($coreRects.ToArray())))
     $gfRetailArea = [Math]::Max(0.0, [Math]::Round(($gfFront - $gfCoreArea), 2))
     $openSite = [Math]::Max(0.0, [Math]::Round(($plotArea - $gfBuilt), 2))
-    $ffFirst = @($floorMetrics | Where-Object { -not $_.IsGround } | Select-Object -First 1)
+    $ffFirst = @($floorMetrics | Where-Object { -not $_.IsGround -and -not $_.IsBasement } | Select-Object -First 1)
     $ffArea  = if ($ffFirst.Count -gt 0) { [double]$ffFirst[0].BuiltArea } else { 0.0 }
+
+    $progSlices = New-Object System.Collections.ArrayList
+    if ($profile.Typology -eq "mixed_use" -or $whBuilt -gt 0.5) {
+        if ($whBuilt -gt 0.5)      { $null = $progSlices.Add([PSCustomObject]@{ Name = "REAR WAREHOUSE (GF)";     Val = [Math]::Round($whBuilt, 2);      Lay = "A-GRAPH-ORG" }) }
+        if ($upperBuilt -gt 0.5)   { $null = $progSlices.Add([PSCustomObject]@{ Name = "UPPER FLOOR OFFICE HQ";   Val = [Math]::Round($upperBuilt, 2);   Lay = "A-GRAPH-GRN" }) }
+        if ($gfRetailArea -gt 0.5) { $null = $progSlices.Add([PSCustomObject]@{ Name = "COMMERCIAL SHOPS (GF)";   Val = [Math]::Round($gfRetailArea, 2); Lay = "A-GRAPH-BLU" }) }
+        if ($gfCoreArea -gt 0.5)   { $null = $progSlices.Add([PSCustomObject]@{ Name = "CORE, LOBBY & MEP ROOMS"; Val = [Math]::Round($gfCoreArea, 2);   Lay = "A-GRAPH-PUR" }) }
+    } else {
+        $netSum = $catSocial + $catPrivate + $catService + $catCore
+        if ($netSum -gt 1.0) {
+            $scale = $totBua / $netSum
+            $vPriv = [Math]::Round($catPrivate * $scale, 2)
+            $vSoc  = [Math]::Round($catSocial  * $scale, 2)
+            $vSvc  = [Math]::Round($catService * $scale, 2)
+            $vCor  = [Math]::Max(0.0, [Math]::Round($totBua - $vPriv - $vSoc - $vSvc, 2))
+            if ($profile.Typology -eq "villa" -or $profile.Typology -eq "residential") {
+                if ($vPriv -gt 0.5) { $null = $progSlices.Add([PSCustomObject]@{ Name = "BEDROOMS & PRIVATE SUITES";   Val = $vPriv; Lay = "A-GRAPH-GRN" }) }
+                if ($vSoc  -gt 0.5) { $null = $progSlices.Add([PSCustomObject]@{ Name = "LIVING, RECEPTION & DINING";  Val = $vSoc;  Lay = "A-GRAPH-BLU" }) }
+                if ($vSvc  -gt 0.5) { $null = $progSlices.Add([PSCustomObject]@{ Name = "KITCHEN, BATHS & SERVICES";   Val = $vSvc;  Lay = "A-GRAPH-ORG" }) }
+                if ($vCor  -gt 0.5) { $null = $progSlices.Add([PSCustomObject]@{ Name = "STAIRS, HALLS & CIRCULATION"; Val = $vCor;  Lay = "A-GRAPH-PUR" }) }
+            } else {
+                if ($vSoc  -gt 0.5) { $null = $progSlices.Add([PSCustomObject]@{ Name = "PRIMARY FUNCTIONAL SPACES"; Val = $vSoc;  Lay = "A-GRAPH-BLU" }) }
+                if ($vPriv -gt 0.5) { $null = $progSlices.Add([PSCustomObject]@{ Name = "OFFICES / PRIVATE ROOMS";   Val = $vPriv; Lay = "A-GRAPH-GRN" }) }
+                if ($vSvc  -gt 0.5) { $null = $progSlices.Add([PSCustomObject]@{ Name = "WET ZONES & SUPPORT";       Val = $vSvc;  Lay = "A-GRAPH-ORG" }) }
+                if ($vCor  -gt 0.5) { $null = $progSlices.Add([PSCustomObject]@{ Name = "CIRCULATION & CORE";        Val = $vCor;  Lay = "A-GRAPH-PUR" }) }
+            }
+        } else {
+            if ($gfBuilt -gt 0.5)    { $null = $progSlices.Add([PSCustomObject]@{ Name = "GROUND FLOOR BUA"; Val = [Math]::Round($gfBuilt, 2);    Lay = "A-GRAPH-BLU" }) }
+            if ($upperBuilt -gt 0.5) { $null = $progSlices.Add([PSCustomObject]@{ Name = "UPPER FLOORS BUA"; Val = [Math]::Round($upperBuilt, 2); Lay = "A-GRAPH-GRN" }) }
+        }
+    }
 
     return [PSCustomObject]@{
         PlotArea       = [Math]::Round($plotArea, 2)
+        BasementArea   = [Math]::Round($baseBuilt, 2)
         GfBuiltArea    = [Math]::Round($gfBuilt, 2)
         GfFrontArea    = $gfFront
         GfRetailArea   = $gfRetailArea
@@ -1038,7 +1297,127 @@ function Get-SpecBuiltAreaMetrics {
         OpenSitePct    = [Math]::Round((100.0 * $openSite / $plotArea), 1)
         Far            = [Math]::Round(($totBua / $plotArea), 2)
         Floors         = $floorMetrics.ToArray()
+        ProgramSlices  = $progSlices.ToArray()
     }
+}
+
+function Get-PointToSegmentDist {
+    param([double]$px, [double]$py, [double]$x1, [double]$y1, [double]$x2, [double]$y2)
+    $dx = $x2 - $x1; $dy = $y2 - $y1
+    $lenSq = $dx * $dx + $dy * $dy
+    if ($lenSq -lt 1e-9) { return [Math]::Sqrt([Math]::Pow($px - $x1, 2) + [Math]::Pow($py - $y1, 2)) }
+    $t = [Math]::Max(0.0, [Math]::Min(1.0, (($px - $x1) * $dx + ($py - $y1) * $dy) / $lenSq))
+    $projX = $x1 + $t * $dx; $projY = $y1 + $t * $dy
+    return [Math]::Sqrt([Math]::Pow($px - $projX, 2) + [Math]::Pow($py - $projY, 2))
+}
+
+function Get-DoorSwingRect {
+    param($Door)
+    if ($null -eq $Door) { return $null }
+    $tp = ([string]$Door.type).ToLower()
+    if ($tp -eq "portal" -or $tp -eq "sliding" -or $tp -eq "gate") { return $null }
+    $x1 = [double]$Door.x1; $y1 = [double]$Door.y1; $x2 = [double]$Door.x2; $y2 = [double]$Door.y2
+    $ori = [string]$Door.orientation
+    $sw  = if ($null -ne $Door.PSObject.Properties['swing']) { [string]$Door.swing } else { "" }
+    $leaf = if ($ori -eq "H") { $x2 - $x1 } else { $y2 - $y1 }
+    if ($tp -eq "double") { $leaf = $leaf * 0.5 }
+    if ($ori -eq "H") {
+        if ($sw -eq "UP") { return [PSCustomObject]@{ x1 = $x1; y1 = $y2; x2 = $x2; y2 = ($y2 + $leaf) } }
+        else              { return [PSCustomObject]@{ x1 = $x1; y1 = ($y1 - $leaf); x2 = $x2; y2 = $y1 } }
+    } else {
+        if ($sw -eq "RIGHT") { return [PSCustomObject]@{ x1 = $x2; y1 = $y1; x2 = ($x2 + $leaf); y2 = $y2 } }
+        else                 { return [PSCustomObject]@{ x1 = ($x1 - $leaf); y1 = $y1; x2 = $x1; y2 = $y2 } }
+    }
+}
+
+function Find-ClearRoomLabelPos {
+    param(
+        [double]$rx1, [double]$ry1, [double]$rx2, [double]$ry2,
+        [double]$ox, [double]$oy,
+        $Floor,
+        $PlacedBadges,
+        $PlacedLabels,
+        [double]$EstW = 1.6, [double]$EstH = 0.75
+    )
+    $rw = $rx2 - $rx1; $rh = $ry2 - $ry1
+    $mx = ($rx1 + $rx2) * 0.5; $my = ($ry1 + $ry2) * 0.5
+    $cands = @(
+        @($mx, $my),
+        @($mx, ($ry1 + $rh * 0.36)),
+        @($mx, ($ry1 + $rh * 0.64)),
+        @(($rx1 + $rw * 0.35), $my),
+        @(($rx1 + $rw * 0.65), $my),
+        @(($rx1 + $rw * 0.35), ($ry1 + $rh * 0.36)),
+        @(($rx1 + $rw * 0.65), ($ry1 + $rh * 0.36)),
+        @(($rx1 + $rw * 0.35), ($ry1 + $rh * 0.64)),
+        @(($rx1 + $rw * 0.65), ($ry1 + $rh * 0.64)),
+        @($mx, ($ry1 + $rh * 0.25)),
+        @($mx, ($ry1 + $rh * 0.75)),
+        @(($rx1 + $rw * 0.26), $my),
+        @(($rx1 + $rw * 0.74), $my)
+    )
+    $swings = New-Object System.Collections.ArrayList
+    foreach ($d in @($Floor.doors)) {
+        $sr = Get-DoorSwingRect -Door $d
+        if ($null -ne $sr) { $null = $swings.Add($sr) }
+    }
+
+    $hw = [Math]::Min($rw * 0.38, $EstW * 0.5)
+    $hh = [Math]::Min($rh * 0.35, $EstH * 0.5)
+    $bestX = $mx; $bestY = $my; $bestScore = [double]::PositiveInfinity
+    $idx = 0
+    foreach ($cd in $cands) {
+        $cx = [double]$cd[0]; $cy = [double]$cd[1]
+        $pen = $idx * 0.04
+        $idx++
+        $bx1 = $cx - $hw; $bx2 = $cx + $hw; $by1 = $cy - $hh; $by2 = $cy + $hh
+
+        if ($null -ne $Floor.PSObject.Properties['fixtures'] -and $null -ne $Floor.fixtures) {
+            foreach ($fx in @($Floor.fixtures)) {
+                if ($null -eq $fx -or $null -eq $fx.body_rect) { continue }
+                $fb = $fx.body_rect
+                if ($bx1 -lt ([double]$fb.x2 + 0.15) -and $bx2 -gt ([double]$fb.x1 - 0.15) -and $by1 -lt ([double]$fb.y2 + 0.15) -and $by2 -gt ([double]$fb.y1 - 0.15)) { $pen += 8.0 }
+            }
+        }
+        if ($null -ne $Floor.PSObject.Properties['shafts'] -and $null -ne $Floor.shafts) {
+            foreach ($sh in @($Floor.shafts)) {
+                if ($null -eq $sh) { continue }
+                if ($bx1 -lt ([double]$sh.x2 + 0.15) -and $bx2 -gt ([double]$sh.x1 - 0.15) -and $by1 -lt ([double]$sh.y2 + 0.15) -and $by2 -gt ([double]$sh.y1 - 0.15)) { $pen += 9.0 }
+            }
+        }
+        if ($null -ne $Floor.PSObject.Properties['ada_circles'] -and $null -ne $Floor.ada_circles) {
+            foreach ($ac in @($Floor.ada_circles)) {
+                if ($null -eq $ac) { continue }
+                if ([Math]::Sqrt([Math]::Pow($cx - [double]$ac.cx, 2) + [Math]::Pow($cy - [double]$ac.cy, 2)) -lt 0.78) { $pen += 5.0 }
+            }
+        }
+        foreach ($sr in $swings) {
+            if ($bx1 -lt $sr.x2 -and $bx2 -gt $sr.x1 -and $by1 -lt $sr.y2 -and $by2 -gt $sr.y1) { $pen += 4.5 }
+        }
+        if ($null -ne $Floor.PSObject.Properties['egress_paths'] -and $null -ne $Floor.egress_paths) {
+            foreach ($ep in @($Floor.egress_paths)) {
+                if ($null -eq $ep -or $null -eq $ep.points -or @($ep.points).Count -lt 2) { continue }
+                $pts = @($ep.points)
+                for ($k = 0; $k -lt ($pts.Count - 1); $k++) {
+                    $dist = Get-PointToSegmentDist $cx $cy ([double]$pts[$k][0]) ([double]$pts[$k][1]) ([double]$pts[$k+1][0]) ([double]$pts[$k+1][1])
+                    if ($dist -lt 0.55) { $pen += 3.5 }
+                }
+            }
+        }
+        foreach ($pbItem in @($PlacedBadges)) {
+            $bdx = ($ox + $cx) - [double]$pbItem.x; $bdy = ($oy + $cy) - [double]$pbItem.y
+            if ([Math]::Sqrt($bdx * $bdx + $bdy * $bdy) -lt ($hw + [double]$pbItem.r + 0.35)) { $pen += 14.0 }
+        }
+        foreach ($pl in @($PlacedLabels)) {
+            if ($bx1 -lt $pl.x2 -and $bx2 -gt $pl.x1 -and $by1 -lt $pl.y2 -and $by2 -gt $pl.y1) { $pen += 10.0 }
+        }
+        if ($pen -lt $bestScore) { $bestScore = $pen; $bestX = $cx; $bestY = $cy }
+        if ($pen -lt 0.05) { break }
+    }
+    if ($null -ne $PlacedLabels) {
+        $null = $PlacedLabels.Add([PSCustomObject]@{ x1 = ($bestX - $hw); y1 = ($bestY - $hh); x2 = ($bestX + $hw); y2 = ($bestY + $hh) })
+    }
+    return [PSCustomObject]@{ x = $bestX; y = $bestY; score = $bestScore }
 }
 
 function Get-SpecSectionSpans {
@@ -1071,6 +1450,9 @@ function Get-SpecSectionSpans {
         }
     }
     $null = $merged.Add([PSCustomObject]@{ a = $curA; b = $curB })
+    # Filter out standalone thin yard/parapet wall slices (< 0.45m) so open terraces/courtyards never draw solid upper slabs
+    $filtered = @($merged | Where-Object { ($_.b - $_.a) -ge 0.45 })
+    if ($filtered.Count -gt 0) { return $filtered }
     return $merged.ToArray()
 }
 

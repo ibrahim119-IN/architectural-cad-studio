@@ -16,14 +16,20 @@ Start from [`examples/plan_spec.example.json`](../../../examples/plan_spec.examp
 | `option_code` | optional | Proposal letter, e.g. `"A"`, `"B"` |
 | `project` | **yes** | See below |
 | `floors` | **yes** | Non-empty array of floors |
-| `site` (or `_site`) | optional | Site data read by `CHK19` & `Render-ArchPlan.ps1`: `truck` `{ L, W, R_outer, ref_point, wheelbase, front_overhang, rear_overhang, path_fwd, path_rev, path_out }` (points trace `ref_point`), `sewer_route` `[[x,y],...]`, `sewer_branches` `[[[x,y],...],...]`, `inspection_chambers` `[{ id, cx, cy, s, cover }]`, optional `tanks` `[{ id, x1, y1, x2, y2, depth_m }]` |
+| `site` (or `_site`) | optional | Site data read by `CHK19` & `Render-ArchPlan.ps1`: `streets` `[{ side: "S"|"N"|"E"|"W", width_m, name }]` (supports corner / multi-street plots), `street_width_m`, `north_azimuth_deg`, `section_AA_x`, `section_BB_y` (triggers Side Elevation & Cross-Section `A-202`), `parking` `[{ x1,y1,x2,y2 }]`, `neighbors` `{ N, E, W, S }`, `truck` `{ L, W, R_outer, ref_point, wheelbase, front_overhang, rear_overhang, path_fwd, path_rev, path_out }`, `sewer_route` `[[x,y],...]`, `sewer_branches` `[[[x,y],...],...]`, `inspection_chambers` `[{ id, cx, cy, s, cover }]`, `tanks` `[{ id, x1, y1, x2, y2, depth_m }]` |
 | `sheet_layout` (or `_sheet_layout`) | optional | Sheet framing metadata checked by `CHK22`: `{ min_fill_ratio: 0.55, sheets: [{ id, paper_w, paper_h, content_w, content_h, items: [{ id, x1, y1, x2, y2 }] }] }` |
 
 ## `project`
 | Field | Required | Meaning |
 | :--- | :--- | :--- |
 | `name`, `deed`, `survey` | optional | Labels / document references |
-| `plot_bounds` | recommended | Rect of the legal plot |
+| `plot_bounds` | recommended | Rect of the legal plot bounding box |
+| `plot_polygon` | optional | Ordered `[[x,y], ...]` vertices for non-rectangular, chamfered, corner, or irregular plots; used for exact Shoelace plot area, legal boundary drawing, angled edge dimensioning, and Survey Coordinates table |
+| `typology` | optional | `"villa"`, `"residential"`, `"clinic"`, `"office"`, or `"mixed_use"` (auto-inferred from room names if omitted); drives Elevation styling, Study Graph panels, and BUA program breakdown |
+| `code_profile` | optional | Custom code rules object `{ name, max_gf_coverage_pct, max_ff_coverage_pct, max_egress_m, parking_ratio_desc, parking_demand_count }` used by Study Graphs & Survey Notes |
+| `facade_palette` | optional | Custom elevation/material ratio object `{ style_title, primary_label, primary_pct, accent1_label, accent1_pct, accent2_label, accent2_pct, notes: [...] }` |
+| `setbacks` | optional | 4-sided setback object `{ N, S, E, W }` in meters (falls back to `front_setback_y` / `front_setback_x`) |
+| `include_roof_plan` | optional | `true` automatically adds Sheet `A-10R` (Roof & Drainage Plan) |
 | `ground_floor_id` | optional | Floor entered from `EXTERIOR` (default `"GF"`). All other floors are entered from the vertical core. |
 | `front_setback_y` | optional | Y of the front setback line (informational) |
 | `ff_max_overhang_y` | needed if any window has `roshan_depth_m` | Lowest Y a projecting Roshan/bay may reach (CHK14C) |
@@ -52,8 +58,10 @@ Start from [`examples/plan_spec.example.json`](../../../examples/plan_spec.examp
 | Field | Required | Meaning |
 | :--- | :--- | :--- |
 | `id` | **yes** | e.g. `GF`, `FF`, `B1`, `F2` |
-| `ffl_m` | recommended | Finished floor level. Floors are paired bottom-to-top by `ffl_m` for the stacking checks (CHK14A/B); without it, file order is used. |
-| `floor_to_floor_h_m` | needed if the floor has stairs | Used for riser height (CHK12B) |
+| `ffl_m` | recommended | Finished floor level (negative for basements, e.g. `-3.20`). Floors are paired bottom-to-top by `ffl_m` for stacking checks (CHK14A/B); without it, file order is used. |
+| `floor_to_floor_h_m` | needed if the floor has stairs | Used for riser height (CHK12B), Elevation, and Section stacking |
+| `typical_count` | optional | Integer `>= 1` (default `1`) for repeated typical floors in multi-storey buildings; multiplies BUA, opening schedule quantities, and stacks repeated storeys automatically in Elevation & Section |
+| `is_basement` | optional | `true` marks a subterranean floor (also auto-detected when `ffl_m < -0.1`); excluded from above-grade Elevation & GF coverage while drawn below grade in Section with basement slab/footings |
 | `allowed_envelope_rects` | **yes, non-empty** | Rects where building is allowed (plot minus setbacks, plus legal overhangs). Every wall and column must lie inside their union (CHK14C). |
 | `walls` | **yes, non-empty** | Rects of solid wall. Thickness = the shorter side; must be in `allowed_wall_thicknesses_m`. Leave a gap in the wall where an opening is. Optional `_fire_rating` (e.g. `"2HR"`); once any wall has one, every wall around a stair or 2-hr room must have one (CHK16). |
 | `columns` | optional | `{ id, cx, cy, w, d }` — center + size along X (`w`) and Y (`d`) |
@@ -68,7 +76,7 @@ Start from [`examples/plan_spec.example.json`](../../../examples/plan_spec.examp
 | `ada_circles` | optional | `{ id, cx, cy, radius_m }` (radius 0.75 for a Ø1.50 m turning circle) |
 | `corridors` | optional | `{ id, min_width_m, rects: [rect] }` |
 | `driveways` | optional | Rect + `id` |
-| `rooms` | optional | `{ id, name, rects: [rect], requires_access: true/false, label_pos?: { x, y } }` — clear interior; used for reachability (CHK13) and auto-sized room tags (`Render-ArchPlan.ps1`). On non-ground floors, room ids containing `STAIR`, `CORRIDOR`, `ELEV` or `CORE` are the entry points. |
+| `rooms` | optional | `{ id, name, rects: [rect], requires_access: true/false, is_outdoor?: true/false, label_pos?: { x, y } }` — clear interior (or open roof terrace/garden when `is_outdoor: true`, excluded from indoor BUA & section cut slabs); used for reachability (CHK13) and collision-free room labels (`Find-ClearRoomLabelPos`). On non-ground floors, room ids containing `STAIR`, `CORRIDOR`, `ELEV` or `CORE` are the entry points. |
 | `egress_paths` | optional | `{ id, points: [[x,y], ...], max_length_m }` — must not cut walls/columns; length ≤ `max_length_m` (CHK14D). CAD renderers must draw egress arrows strictly from this array. |
 | `annotations` | optional | `{ id, x, y, text, height_m, max_width_m, allow_wall_overlap? }` — checked for pairwise label overlap and wall overlap by `CHK22`. |
 
@@ -85,6 +93,7 @@ Start from [`examples/plan_spec.example.json`](../../../examples/plan_spec.examp
 | `is_ada` | optional | `true` enables ADA approach, latch and clear-width checks |
 | `connects` | optional | `[roomIdA, roomIdB]`, use `EXTERIOR` for outside (CHK13) |
 | `tag_pos` | optional | `{ x, y, r }` door tag bubble (CHK12E) |
+| `spec_desc` | optional | Custom door/window/shutter specification description shown verbatim in Sheet `A-401` and `A-000` opening schedules |
 | `jamb_m`, `leaf_thick_m` | optional | Defaults `0.05`, `0.045` |
 
 Two ground-floor doors tagged `FE1` and `FE2`, plus an envelope rect with `id: "GF_WAREHOUSE"`, enable the warehouse exit-separation check.

@@ -101,7 +101,7 @@ Two ground-floor doors tagged `FE1` and `FE2`, plus an envelope rect with `id: "
 ## Fixtures
 | Field | Meaning |
 | :--- | :--- |
-| `id`, `kind` | `toilet`, `vanity`, `counter`, or any other kind (only overlap/backing checks) |
+| `id`, `kind` | Built-in architectural fixture kinds rendered in plan: `toilet`, `vanity` (1 or 2 oval basins + mirror line on `TOP`/`BOT`/`LEFT`/`RIGHT`), `shower` (tiled walk-in shower tray + drain + diagonal slope lines + glass screen), `tub` / `bathtub` (built-in alcove bathtub), `jacuzzi` / `spa` (recessed spa tub with bench + jets + drain), `kitchen_counter` (countertop slab + double stainless sink + 4-burner cooktop; optional booleans `with_sink`, `with_cooktop`), `washer` / `laundry` (washer/dryer unit), `counter`, or any custom kind |
 | `body_rect` | Rect of the fixture body |
 | `wall_face` | Which side of the fixture the backing wall is on: `TOP`, `BOT`, `LEFT`, `RIGHT` |
 | `anchor_x` / `anchor_y` | Wall face coordinate (`anchor_y` for TOP/BOT, `anchor_x` for LEFT/RIGHT) |
@@ -111,5 +111,5 @@ Two ground-floor doors tagged `FE1` and `FE2`, plus an envelope rect with `id: "
 ## Gate 0 Results
 - Exit code `0` and `ARCH CLASH VALIDATION RESULT: PASS | ERRORS=0` = pass. Exit code `1` = fail.
 - `CHK00_*` = the spec itself is incomplete or malformed; geometry checks do not run until it is fixed.
-- `CHK01`–`CHK14` = geometric clashes; `CHK15+` = community validators in `extensions/validators/`.
+- `CHK01`–`CHK14` = core geometric clash invariants; `CHK15`–`CHK22` = stack, fire, ADA, landing, truck/sewer & schedule/layout validators; `CHK23`–`CHK26` = architectural design quality invariants (room proportions, daylighting & blind-wall ban, pass-through & WC privacy adjacency, vertical facade window alignment).
 - `-ReportPath` writes the same result as JSON (`status`, `errors[]`, `warnings[]`, `extensions_loaded`).

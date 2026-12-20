@@ -1,6 +1,34 @@
 ﻿# Reusable AutoCAD COM Architectural Library (Supports Mode = "ARCH" or "FURNISHED")
 $ErrorActionPreference = "Stop"
 
+# Register standard OLE COM MessageFilter so transient AutoCAD RPC_E_CALL_REJECTED busy states retry seamlessly
+try {
+    if (-not ([System.Management.Automation.PSTypeName]'ArchCadComFilter').Type) {
+        Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+[ComImport, Guid("00000016-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IArchOleMessageFilter {
+    [PreserveSig] int HandleInComingCall(int dwCallType, IntPtr hTaskCaller, int dwTickCount, IntPtr lpInterfaceInfo);
+    [PreserveSig] int RetryRejectedCall(IntPtr hTaskCallee, int dwTickCount, int dwRejectType);
+    [PreserveSig] int MessagePending(IntPtr hTaskCallee, int dwTickCount, int dwPendingType);
+}
+public class ArchCadComFilter : IArchOleMessageFilter {
+    [DllImport("Ole32.dll")]
+    private static extern int CoRegisterMessageFilter(IArchOleMessageFilter newFilter, out IArchOleMessageFilter oldFilter);
+    public static void Register() {
+        IArchOleMessageFilter oldF = null;
+        CoRegisterMessageFilter(new ArchCadComFilter(), out oldF);
+    }
+    int IArchOleMessageFilter.HandleInComingCall(int dwCallType, IntPtr hTaskCaller, int dwTickCount, IntPtr lpInterfaceInfo) { return 0; }
+    int IArchOleMessageFilter.RetryRejectedCall(IntPtr hTaskCallee, int dwTickCount, int dwRejectType) { return (dwRejectType == 2) ? 120 : -1; }
+    int IArchOleMessageFilter.MessagePending(IntPtr hTaskCallee, int dwTickCount, int dwPendingType) { return 2; }
+}
+"@ -ErrorAction SilentlyContinue
+    }
+    [ArchCadComFilter]::Register()
+} catch {}
+
 function Invoke-Retry {
     param([scriptblock]$Action, [int]$Max = 35, [int]$WaitMs = 500)
     for ($i = 1; $i -le $Max; $i++) {
@@ -280,8 +308,9 @@ function Add-RoomTag {
 
 function Add-TagBadge {
     param($MS, [double]$cx, [double]$cy, [string]$Code, [double]$r = 0.30, [string]$Layer = "A-TAG")
+    $txtH = [Math]::Min(0.19, [Math]::Max(0.11, $r * 0.72))
     Add-Circle $MS $cx $cy $r $Layer | Out-Null
-    Add-Label  $MS $cx $cy $Code 0.19 0.9 $Layer "ARCH_BOLD" 5 | Out-Null
+    Add-Label  $MS $cx $cy $Code $txtH ([Math]::Max(0.55, $r * 3.0)) $Layer "ARCH_BOLD" 5 | Out-Null
 }
 
 function Add-Door {

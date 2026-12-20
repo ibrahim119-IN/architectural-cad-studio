@@ -275,6 +275,23 @@ try {
         Fail ("Find-ClearRoomLabelPos failed to move off egress path y=8 (got y=$($lpos.y))")
     }
 
+    # Test v2.0.0 3D elevation depth-plane extraction (coplanar merging + Guard House detection)
+    . (Join-Path $root "skills/arch-cad-workflow/scripts/cad_elev_sect.ps1")
+    $elevFloor = [PSCustomObject]@{
+        walls = @()
+        rooms = @(
+            [PSCustomObject]@{ id = "GF_LIVING"; name = "LIVING HALL"; rects = @([PSCustomObject]@{ x1 = 5.0; y1 = 4.6; x2 = 15.0; y2 = 14.0 }) },
+            [PSCustomObject]@{ id = "GF_GUARD";  name = "GUARD ROOM";  rects = @([PSCustomObject]@{ x1 = 12.0; y1 = 0.2; x2 = 15.0; y2 = 2.4 }) }
+        )
+    }
+    $ePlanes = @(Get-FloorElevationPlanes -Floor $elevFloor -UseYFront $false -DepthOrigin 0.0)
+    $detGuard = @($ePlanes | Where-Object { $_.isDetached })
+    if ($ePlanes.Count -eq 2 -and $detGuard.Count -eq 1 -and [Math]::Abs($detGuard[0].d1 - 0.2) -lt 0.1) {
+        Pass "Get-FloorElevationPlanes separates foreground Guard House from recessed main villa mass (2 planes)"
+    } else {
+        Fail ("Get-FloorElevationPlanes expected 2 planes with 1 detached Guard House, got count=$($ePlanes.Count), det=$($detGuard.Count)")
+    }
+
     # Test Export-SheetPackage Client-Clean Gate rejects dirty output filename before touching AutoCAD
     $dummyMan = Join-Path $tmp "clean_test_manifest.json"
     [PSCustomObject]@{ project_name = "Clean"; option_code = "A"; sheets = @() } | ConvertTo-Json | Set-Content -Path $dummyMan -Encoding UTF8

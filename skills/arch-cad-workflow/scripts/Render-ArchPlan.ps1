@@ -101,11 +101,11 @@ $wantSecondES = ([bool]$IncludeSecondaryElevSect -or $profile.IsCornerPlot -or (
 # HELPER: Safe non-overlapping tag badge placer (uses spec tag_pos or smart auto-pos)
 # ------------------------------------------------------------------------------
 function Place-OpeningTagBadge {
-    param($MS, [double]$ox, [double]$oy, $Opening, [string]$Kind, [System.Collections.ArrayList]$PlacedBadges)
+    param($MS, [double]$ox, [double]$oy, $Opening, [string]$Kind, [System.Collections.ArrayList]$PlacedBadges, $FloorRooms = $null)
     $tag = [string]$Opening.tag
     if ([string]::IsNullOrWhiteSpace($tag)) { return }
 
-    $bx = 0.0; $by = 0.0; $br = 0.24
+    $bx = 0.0; $by = 0.0; $br = 0.23
     if ($null -ne $Opening.PSObject.Properties['tag_pos'] -and $null -ne $Opening.tag_pos) {
         $bx = $ox + [double]$Opening.tag_pos.x
         $by = $oy + [double]$Opening.tag_pos.y
@@ -116,16 +116,57 @@ function Place-OpeningTagBadge {
         $x1 = $ox + [double]$Opening.x1; $y1 = $oy + [double]$Opening.y1
         $x2 = $ox + [double]$Opening.x2; $y2 = $oy + [double]$Opening.y2
         $ori = [string]$Opening.orientation
-        if ($ori -eq "V") {
-            $by = ($y1 + $y2) * 0.5
-            $sw = if ($null -ne $Opening.PSObject.Properties['swing']) { [string]$Opening.swing } else { "" }
-            $bx = if ($sw -eq "LEFT") { $x2 + 0.44 } elseif ($sw -eq "RIGHT") { $x1 - 0.44 } else { $x2 + 0.42 }
-        } else {
-            $bx = ($x1 + $x2) * 0.5
-            $sw = if ($null -ne $Opening.PSObject.Properties['swing']) { [string]$Opening.swing } else { "" }
-            $by = if ($sw -eq "UP") { $y1 - 0.44 } elseif ($sw -eq "DOWN") { $y2 + 0.44 } else { $y1 - 0.42 }
+        # Detect if this door opens to a tiny wet/service room (< 5.0 m2) -> use compact badge radius (0.19) and prefer corridor/larger side!
+        $isSmallRoomDoor = $false
+        $sw = if ($null -ne $Opening.PSObject.Properties['swing']) { [string]$Opening.swing } else { "" }
+        if ($Kind -eq "door" -and $null -ne $FloorRooms -and $null -ne $Opening.PSObject.Properties['connects'] -and $null -ne $Opening.connects) {
+            foreach ($cid in @($Opening.connects)) {
+                $rmObj = @($FloorRooms | Where-Object { [string]$_.id -eq [string]$cid } | Select-Object -First 1)
+                if ($rmObj.Count -gt 0 -and $null -ne $rmObj[0].rects) {
+                    $rA = 0.0; foreach ($rr in @($rmObj[0].rects)) { $rA += ([double]$rr.x2 - [double]$rr.x1) * ([double]$rr.y2 - [double]$rr.y1) }
+                    if ($rA -lt 5.0) { $isSmallRoomDoor = $true }
+                }
+            }
         }
-        $offsets = @(@(0.0,0.0), @(0.0,0.58), @(0.0,-0.58), @(0.58,0.0), @(-0.58,0.0), @(0.58,0.58), @(-0.58,-0.58))
+        if ($Kind -eq "window" -and $null -ne $FloorRooms) {
+            # Place exterior window tag badges cleanly OUTSIDE the exterior wall (never cluttering tiny WCs/bedrooms inside!)
+            $br = 0.21
+            $wmx = ([double]$Opening.x1 + [double]$Opening.x2) * 0.5
+            $wmy = ([double]$Opening.y1 + [double]$Opening.y2) * 0.5
+            $inRoom = {
+                param([double]$px, [double]$py)
+                foreach ($rmChk in @($FloorRooms)) {
+                    if ($null -eq $rmChk -or $null -eq $rmChk.rects) { continue }
+                    if ($null -ne $rmChk.PSObject.Properties['is_outdoor'] -and [bool]$rmChk.is_outdoor) { continue }
+                    foreach ($rc in @($rmChk.rects)) {
+                        if ($px -ge ([double]$rc.x1 - 0.05) -and $px -le ([double]$rc.x2 + 0.05) -and $py -ge ([double]$rc.y1 - 0.05) -and $py -le ([double]$rc.y2 + 0.05)) { return $true }
+                    }
+                }
+                return $false
+            }
+            if ($ori -eq "V") {
+                $by = ($y1 + $y2) * 0.5
+                $leftIn  = & $inRoom ([double]$Opening.x1 - 0.45) $wmy
+                $rightIn = & $inRoom ([double]$Opening.x2 + 0.45) $wmy
+                $bx = if (-not $leftIn -and $rightIn) { $x1 - 0.44 } elseif (-not $rightIn -and $leftIn) { $x2 + 0.44 } else { $x2 + 0.42 }
+            } else {
+                $bx = ($x1 + $x2) * 0.5
+                $botIn = & $inRoom $wmx ([double]$Opening.y1 - 0.45)
+                $topIn = & $inRoom $wmx ([double]$Opening.y2 + 0.45)
+                $by = if (-not $botIn -and $topIn) { $y1 - 0.44 } elseif (-not $topIn -and $botIn) { $y2 + 0.44 } else { $y1 - 0.42 }
+            }
+        } else {
+            if ($isSmallRoomDoor) { $br = 0.19 }
+            $padOff = if ($isSmallRoomDoor) { 0.38 } else { 0.44 }
+            if ($ori -eq "V") {
+                $by = ($y1 + $y2) * 0.5
+                $bx = if ($sw -eq "LEFT") { $x2 + $padOff } elseif ($sw -eq "RIGHT") { $x1 - $padOff } else { $x2 + 0.42 }
+            } else {
+                $bx = ($x1 + $x2) * 0.5
+                $by = if ($sw -eq "UP") { $y1 - $padOff } elseif ($sw -eq "DOWN") { $y2 + $padOff } else { $y1 - 0.42 }
+            }
+        }
+        $offsets = @(@(0.0,0.0), @(0.0,0.55), @(0.0,-0.55), @(0.55,0.0), @(-0.55,0.0), @(0.55,0.55), @(-0.55,-0.55))
         foreach ($off in $offsets) {
             $cx = $bx + [double]$off[0]; $cy = $by + [double]$off[1]
             $clash = $false
@@ -179,6 +220,10 @@ function Render-SpecFloor {
             }
         } else {
             Add-Rect $MS $px1 $py1 $px2 $py2 "A-SITE-BNDY" 0.07 1.2 | Out-Null
+            # Villa perimeter garden compound wall (20cm architectural fence line inset along plot!)
+            if ($Profile.Typology -eq "villa") {
+                Add-Rect $MS ($px1 + 0.20) ($py1 + 0.20) ($px2 - 0.20) ($py2 - 0.20) "A-FURN" | Out-Null
+            }
         }
 
         # 4-sided architectural setbacks (S/N/W/E)
@@ -305,8 +350,16 @@ function Render-SpecFloor {
         Add-Line $MS $sx1 $sy2 $sx2 $sy1 "A-FURN" | Out-Null
         $sw = $sx2 - $sx1; $shh = $sy2 - $sy1
         $sLbl = if ($null -ne $sh.PSObject.Properties['stack_id'] -and -not [string]::IsNullOrWhiteSpace([string]$sh.stack_id)) { [string]$sh.stack_id } else { "MEP" }
-        $th = [Math]::Max(0.09, [Math]::Min(0.13, [Math]::Min($sw, $shh) * 0.28))
-        Add-Label $MS (($sx1 + $sx2) * 0.5) (($sy1 + $sy2) * 0.5) $sLbl $th ([Math]::Max(0.4, $sw - 0.04)) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+        # Compact long stack IDs inside small <= 0.65m shafts so text stays 100% inside the shaft box!
+        if ($sw -le 0.65 -and $sLbl.Length -gt 5) {
+            if ($sLbl -match "NORTH") { $sLbl = "SH-N" }
+            elseif ($sLbl -match "SOUTH") { $sLbl = "SH-S" }
+            elseif ($sLbl -match "EAST")  { $sLbl = "SH-E" }
+            elseif ($sLbl -match "WEST")  { $sLbl = "SH-W" }
+            else { $sLbl = "MEP" }
+        }
+        $th = [Math]::Max(0.08, [Math]::Min(0.12, [Math]::Min($sw, $shh) * 0.24))
+        Add-Label $MS (($sx1 + $sx2) * 0.5) (($sy1 + $sy2) * 0.5) $sLbl $th ([Math]::Max(0.38, $sw - 0.04)) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
     }
 
     # 5. Doors & Sliding Gates (V6 Draw-SlidingGateH/V + H/V single & double doors + auto badges!)
@@ -330,11 +383,19 @@ function Render-SpecFloor {
                 Add-Line $MS $x1 $y2 $x2 $y2 "A-SITE-SETB" 0.5 | Out-Null
             }
         } elseif ($tp -eq "sliding" -or $tp -eq "gate") {
-            if ($ori -eq "V") { Draw-SlidingGateV $MS $x1 $x2 $y1 $y2 }
-            else              { Draw-SlidingGateH $MS $x1 $x2 $y1 $y2 }
-            if ($IsGround) {
-                $gw = if ($ori -eq "V") { $y2 - $y1 } else { $x2 - $x1 }
-                Add-Label $MS (($x1 + $x2) * 0.5) ($y2 + 0.72) ("MOTORIZED SLIDING GATE ({0:N2}m - OPEN TO SKY)" -f $gw) 0.14 ([Math]::Max(3.6, $gw - 0.2)) "A-DOOR" "ARCH_BOLD" 5 | Out-Null
+            $dHost = if ($null -ne $d.PSObject.Properties['host_type']) { ([string]$d.host_type).ToLower() } else { "" }
+            $dSpan = if ($ori -eq "V") { $y2 - $y1 } else { $x2 - $x1 }
+            $isDriveGate = ($tp -eq "gate" -or $dHost -eq "gate" -or ($IsGround -and $dSpan -ge 3.60 -and ([string]$d.id -match "GATE|DRV|CAR")))
+            if ($isDriveGate) {
+                if ($ori -eq "V") { Draw-SlidingGateV $MS $x1 $x2 $y1 $y2 }
+                else              { Draw-SlidingGateH $MS $x1 $x2 $y1 $y2 }
+                if ($IsGround) {
+                    Add-Label $MS (($x1 + $x2) * 0.5) ($y2 + 0.72) ("MOTORIZED SLIDING GATE ({0:N2}m - OPEN TO SKY)" -f $dSpan) 0.14 ([Math]::Max(3.6, $dSpan - 0.2)) "A-DOOR" "ARCH_BOLD" 5 | Out-Null
+                }
+            } else {
+                # True Architectural Multi-Track Sliding Glass Terrace / Balcony Door!
+                if ($ori -eq "V") { Draw-SlidingGlassDoorV $MS $x1 $x2 $y1 $y2 }
+                else              { Draw-SlidingGlassDoorH $MS $x1 $x2 $y1 $y2 }
             }
         } elseif ($tp -eq "double") {
             if ($ori -eq "V") { Add-ArchDoubleDoorV $MS $x1 $x2 $y1 $y2 ([string]$d.swing) $showTh "" }
@@ -344,7 +405,33 @@ function Render-SpecFloor {
         } else {
             Add-ArchDoorV $MS $x1 $x2 $y1 $y2 ([string]$d.hinge) ([string]$d.swing) $showTh ""
         }
-        Place-OpeningTagBadge -MS $MS -ox $ox -oy $oy -Opening $d -Kind "door" -PlacedBadges $placedBadges
+        # Exterior entry steps outside GF Main Entrance Door when FFL > +0.18m (and no ADA ramp already at this door!)
+        if ($IsGround -and $ffl -ge 0.18 -and ($tp -eq "double" -or $tp -eq "single")) {
+            $cStrD = if ($null -ne $d.PSObject.Properties['connects'] -and $null -ne $d.connects) { ($d.connects -join " ").ToUpper() } else { "" }
+            $isMainEnt = (($cStrD -match "EXTERIOR") -and (([string]$d.tag -eq "D1") -or ([string]$d.id -match "MAIN|ENTR|LOBBY|FOYER")) -and -not ([string]$d.id -match "GUARD|DRIVER|SERV|EXIT"))
+            if ($isMainEnt) {
+                $hasNearbyRamp = $false
+                foreach ($rmpChk in @($Floor.ramps)) {
+                    if ($null -eq $rmpChk) { continue }
+                    $rmCx = ([double]$rmpChk.x1 + [double]$rmpChk.x2) * 0.5; $rmCy = ([double]$rmpChk.y1 + [double]$rmpChk.y2) * 0.5
+                    $dCx = ([double]$d.x1 + [double]$d.x2) * 0.5; $dCy = ([double]$d.y1 + [double]$d.y2) * 0.5
+                    if ([Math]::Sqrt([Math]::Pow($rmCx - $dCx, 2) + [Math]::Pow($rmCy - $dCy, 2)) -le 3.5) { $hasNearbyRamp = $true; break }
+                }
+                if (-not $hasNearbyRamp) {
+                    $nSteps = [Math]::Max(2, [Math]::Min(4, [int][Math]::Round($ffl / 0.16)))
+                    if ($ori -eq "H") {
+                        $stSide = if ([string]$d.swing -eq "DOWN") { "UP" } else { "DOWN" }
+                        $yStepW = if ($stSide -eq "DOWN") { $y1 } else { $y2 }
+                        Draw-EntryStepsH $MS $x1 $x2 $yStepW $stSide $nSteps
+                    } else {
+                        $stSide = if ([string]$d.swing -eq "LEFT") { "RIGHT" } else { "LEFT" }
+                        $xStepW = if ($stSide -eq "LEFT") { $x1 } else { $x2 }
+                        Draw-EntryStepsV $MS $xStepW $y1 $y2 $stSide $nSteps
+                    }
+                }
+            }
+        }
+        Place-OpeningTagBadge -MS $MS -ox $ox -oy $oy -Opening $d -Kind "door" -PlacedBadges $placedBadges -FloorRooms $Floor.rooms
     }
 
     # 6. Windows, Roshan Bays & Rolling Shutters (with V6 Shutter Callouts!)
@@ -370,7 +457,7 @@ function Render-SpecFloor {
                 for ($ry = $y1 + 0.35; $ry -lt ($y2 - 0.15); $ry += 0.35) { Add-Line $MS $rx1 $ry $rx2 $ry "A-ELEV-ROSH" | Out-Null }
             }
         }
-        Place-OpeningTagBadge -MS $MS -ox $ox -oy $oy -Opening $win -Kind "window" -PlacedBadges $placedBadges
+        Place-OpeningTagBadge -MS $MS -ox $ox -oy $oy -Opening $win -Kind "window" -PlacedBadges $placedBadges -FloorRooms $Floor.rooms
     }
     foreach ($rs in @($Floor.rolling_shutters)) {
         if ($null -eq $rs) { continue }
@@ -393,11 +480,12 @@ function Render-SpecFloor {
     if ($null -ne $Floor.PSObject.Properties['elevator'] -and $null -ne $Floor.elevator) {
         Draw-SpecElevator -MS $MS -El $Floor.elevator -ox $ox -oy $oy
     }
+    $stairLbl = if ($Profile.Typology -eq "villa") { "MAIN STAIR" } else { "1-HR CLOSED STAIR" }
     $stairBoxes = New-Object System.Collections.ArrayList
     foreach ($st in @($Floor.stairs)) {
         if ($null -eq $st) { continue }
         if ($null -ne $st.enclosure_clear) { $null = $stairBoxes.Add($st.enclosure_clear) }
-        Draw-SpecStair -MS $MS -St $st -ox $ox -oy $oy -IsGround $IsGround
+        Draw-SpecStair -MS $MS -St $st -ox $ox -oy $oy -IsGround $IsGround -LabelText $stairLbl
     }
     foreach ($rmp in @($Floor.ramps)) {
         Draw-SpecRamp -MS $MS -Rmp $rmp -ox $ox -oy $oy
@@ -422,7 +510,7 @@ function Render-SpecFloor {
                 Add-SanitaryWC $MS $cx $cy $face $false
             }
         } elseif ($knd -eq "vanity" -or $knd -eq "basin") {
-            if ($HasProBlocks -and ($wFace -eq "TOP" -or $wFace -eq "LEFT" -or $wFace -eq "RIGHT")) {
+            if ($HasProBlocks -and ($wFace -eq "TOP" -or $wFace -eq "BOT" -or $wFace -eq "LEFT" -or $wFace -eq "RIGHT")) {
                 $spanV = if ($wFace -eq "TOP" -or $wFace -eq "BOT") { $bx2 - $bx1 } else { $by2 - $by1 }
                 $bCnt = if ($spanV -ge 1.35) { 2 } else { 1 }
                 Place-VanityWithBasin $MS $bx1 $by1 $bx2 $by2 $wFace $bCnt
@@ -430,6 +518,18 @@ function Render-SpecFloor {
                 Add-Rect $MS $bx1 $by1 $bx2 $by2 "A-SANR" | Out-Null
                 Add-Basin $MS (($bx1 + $bx2) * 0.5) (($by1 + $by2) * 0.5)
             }
+        } elseif ($knd -eq "shower") {
+            Draw-ShowerTray $MS $bx1 $by1 $bx2 $by2 $wFace
+        } elseif ($knd -eq "tub" -or $knd -eq "bathtub") {
+            Draw-Bathtub $MS $bx1 $by1 $bx2 $by2
+        } elseif ($knd -eq "jacuzzi" -or $knd -eq "spa") {
+            Draw-JacuzziSpa $MS $bx1 $by1 $bx2 $by2
+        } elseif ($knd -eq "kitchen_counter") {
+            $hasSnk = if ($null -ne $fx.PSObject.Properties['with_sink']) { [bool]$fx.with_sink } else { $true }
+            $hasCkt = if ($null -ne $fx.PSObject.Properties['with_cooktop']) { [bool]$fx.with_cooktop } else { $true }
+            Draw-KitchenCounter $MS $bx1 $by1 $bx2 $by2 $wFace $hasSnk $hasCkt
+        } elseif ($knd -eq "washer" -or $knd -eq "laundry") {
+            Draw-LaundryWasher $MS $bx1 $by1 $bx2 $by2
         } elseif ($knd -eq "counter") {
             Add-Rect $MS $bx1 $by1 $bx2 $by2 "A-SANR" 0.015 | Out-Null
             if ($HasProBlocks) {

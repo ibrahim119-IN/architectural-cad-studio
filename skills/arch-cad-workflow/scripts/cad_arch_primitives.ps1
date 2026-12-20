@@ -272,6 +272,115 @@ function Add-RollingShutterV {
 # 3D-CONSISTENT CLOSED-SPINE STAIRCASE & ADA RAMP WITH LANDINGS + HANDRAILS)
 # ==============================================================================
 
+function Draw-SlidingGlassDoorH {
+    # Architectural Multi-Track Sliding Glass Terrace/Balcony Door (2 or 3 staggered low-E glass leaves + slide arrows!)
+    param($MS, [double]$x1, [double]$x2, [double]$y1, [double]$y2)
+    $j = 0.06; $ym = ($y1 + $y2) * 0.5; $span = ($x2 - $x1) - 2.0 * $j
+    if ($span -lt 0.60) { return }
+    # Aluminum thermal-break jambs & sill track lines
+    Add-HatchRect $MS $x1 $y1 ($x1 + $j) $y2 "SOLID" 1.0 0.0 "A-COLS-PATT" | Out-Null
+    Add-Rect      $MS $x1 $y1 ($x1 + $j) $y2 "A-GLAZ" | Out-Null
+    Add-HatchRect $MS ($x2 - $j) $y1 $x2 $y2 "SOLID" 1.0 0.0 "A-COLS-PATT" | Out-Null
+    Add-Rect      $MS ($x2 - $j) $y1 $x2 $y2 "A-GLAZ" | Out-Null
+    Add-Line $MS ($x1 + $j) $y1 ($x2 - $j) $y1 "A-WALL" | Out-Null
+    Add-Line $MS ($x1 + $j) $y2 ($x2 - $j) $y2 "A-WALL" | Out-Null
+    # Overlapping staggered glass panels (3-track if >= 2.8m, else 2-track)
+    $nP = if ($span -ge 2.80) { 3 } else { 2 }
+    $pW = ($span / [double]$nP) + 0.04
+    for ($p = 0; $p -lt $nP; $p++) {
+        $px1 = ($x1 + $j) + $p * ($span / [double]$nP) - $(if ($p -gt 0) { 0.02 } else { 0.0 })
+        $px2 = [Math]::Min($x2 - $j, $px1 + $pW)
+        $offY = if (($p % 2) -eq 0) { -0.032 } else { 0.032 }
+        Add-Rect $MS $px1 ($ym + $offY - 0.022) $px2 ($ym + $offY + 0.022) "A-GLAZ" 0.015 | Out-Null
+        Add-Line $MS ($px1 + 0.04) ($ym + $offY) ($px2 - 0.04) ($ym + $offY) "A-GLAZ" | Out-Null
+    }
+    # Subtle slide-direction arrow on operable leaf
+    $ax1 = $x1 + $j + $span * 0.14; $ax2 = $x1 + $j + $span * 0.42; $ay = $ym - 0.14
+    Add-Line $MS $ax1 $ay $ax2 $ay "A-GLAZ" | Out-Null
+    Add-Line $MS $ax2 $ay ($ax2 - 0.10) ($ay + 0.05) "A-GLAZ" | Out-Null
+    Add-Line $MS $ax2 $ay ($ax2 - 0.10) ($ay - 0.05) "A-GLAZ" | Out-Null
+}
+
+function Draw-SlidingGlassDoorV {
+    param($MS, [double]$x1, [double]$x2, [double]$y1, [double]$y2)
+    $j = 0.06; $xm = ($x1 + $x2) * 0.5; $span = ($y2 - $y1) - 2.0 * $j
+    if ($span -lt 0.60) { return }
+    Add-HatchRect $MS $x1 $y1 $x2 ($y1 + $j) "SOLID" 1.0 0.0 "A-COLS-PATT" | Out-Null
+    Add-Rect      $MS $x1 $y1 $x2 ($y1 + $j) "A-GLAZ" | Out-Null
+    Add-HatchRect $MS $x1 ($y2 - $j) $x2 $y2 "SOLID" 1.0 0.0 "A-COLS-PATT" | Out-Null
+    Add-Rect      $MS $x1 ($y2 - $j) $x2 $y2 "A-GLAZ" | Out-Null
+    Add-Line $MS $x1 ($y1 + $j) $x1 ($y2 - $j) "A-WALL" | Out-Null
+    Add-Line $MS $x2 ($y1 + $j) $x2 ($y2 - $j) "A-WALL" | Out-Null
+    $nP = if ($span -ge 2.80) { 3 } else { 2 }
+    $pH = ($span / [double]$nP) + 0.04
+    for ($p = 0; $p -lt $nP; $p++) {
+        $py1 = ($y1 + $j) + $p * ($span / [double]$nP) - $(if ($p -gt 0) { 0.02 } else { 0.0 })
+        $py2 = [Math]::Min($y2 - $j, $py1 + $pH)
+        $offX = if (($p % 2) -eq 0) { -0.032 } else { 0.032 }
+        Add-Rect $MS ($xm + $offX - 0.022) $py1 ($xm + $offX + 0.022) $py2 "A-GLAZ" 0.015 | Out-Null
+        Add-Line $MS ($xm + $offX) ($py1 + 0.04) ($xm + $offX) ($py2 - 0.04) "A-GLAZ" | Out-Null
+    }
+    $ay1 = $y1 + $j + $span * 0.14; $ay2 = $y1 + $j + $span * 0.42; $ax = $xm - 0.14
+    Add-Line $MS $ax $ay1 $ax $ay2 "A-GLAZ" | Out-Null
+    Add-Line $MS $ax $ay2 ($ax + 0.05) ($ay2 - 0.10) "A-GLAZ" | Out-Null
+    Add-Line $MS $ax $ay2 ($ax - 0.05) ($ay2 - 0.10) "A-GLAZ" | Out-Null
+}
+
+function Draw-EntryStepsH {
+    # Exterior Entrance Porch Steps (3 risers + landing + UP arrow) on a horizontal facade wall
+    # Side = "DOWN" (-Y exterior, South street) or "UP" (+Y exterior, North street)
+    param($MS, [double]$x1, [double]$x2, [double]$yWall, [string]$Side = "DOWN", [int]$Steps = 3)
+    $sx1 = $x1 - 0.35; $sx2 = $x2 + 0.35; $tread = 0.32; $land = 0.65
+    $totD = $land + ($Steps * $tread)
+    $xm = ($sx1 + $sx2) * 0.5
+    if ($Side -eq "DOWN") {
+        $yOut = $yWall - $totD
+        Add-Rect $MS $sx1 $yOut $sx2 $yWall "A-STAIR" 0.02 | Out-Null
+        for ($i = 1; $i -le $Steps; $i++) {
+            $ty = $yOut + $i * $tread
+            Add-Line $MS $sx1 $ty $sx2 $ty "A-STAIR" | Out-Null
+        }
+        Add-ArrowLine $MS $xm ($yOut + 0.08) $xm ($yOut + $Steps * $tread + 0.28) "A-STAIR" 0.16
+        Add-Label $MS ($xm + 0.42) ($yOut + $Steps * $tread * 0.5) "UP" 0.11 0.5 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+    } else {
+        $yOut = $yWall + $totD
+        Add-Rect $MS $sx1 $yWall $sx2 $yOut "A-STAIR" 0.02 | Out-Null
+        for ($i = 1; $i -le $Steps; $i++) {
+            $ty = $yOut - $i * $tread
+            Add-Line $MS $sx1 $ty $sx2 $ty "A-STAIR" | Out-Null
+        }
+        Add-ArrowLine $MS $xm ($yOut - 0.08) $xm ($yOut - $Steps * $tread - 0.28) "A-STAIR" 0.16
+        Add-Label $MS ($xm + 0.42) ($yOut - $Steps * $tread * 0.5) "UP" 0.11 0.5 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+    }
+}
+
+function Draw-EntryStepsV {
+    # Exterior Entrance Porch Steps on a vertical facade wall (Side = "LEFT" or "RIGHT")
+    param($MS, [double]$xWall, [double]$y1, [double]$y2, [string]$Side = "LEFT", [int]$Steps = 3)
+    $sy1 = $y1 - 0.35; $sy2 = $y2 + 0.35; $tread = 0.32; $land = 0.65
+    $totD = $land + ($Steps * $tread)
+    $ym = ($sy1 + $sy2) * 0.5
+    if ($Side -eq "LEFT") {
+        $xOut = $xWall - $totD
+        Add-Rect $MS $xOut $sy1 $xWall $sy2 "A-STAIR" 0.02 | Out-Null
+        for ($i = 1; $i -le $Steps; $i++) {
+            $tx = $xOut + $i * $tread
+            Add-Line $MS $tx $sy1 $tx $sy2 "A-STAIR" | Out-Null
+        }
+        Add-ArrowLine $MS ($xOut + 0.08) $ym ($xOut + $Steps * $tread + 0.28) $ym "A-STAIR" 0.16
+        Add-Label $MS ($xOut + $Steps * $tread * 0.5) ($ym + 0.38) "UP" 0.11 0.5 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+    } else {
+        $xOut = $xWall + $totD
+        Add-Rect $MS $xWall $sy1 $xOut $sy2 "A-STAIR" 0.02 | Out-Null
+        for ($i = 1; $i -le $Steps; $i++) {
+            $tx = $xOut - $i * $tread
+            Add-Line $MS $tx $sy1 $tx $sy2 "A-STAIR" | Out-Null
+        }
+        Add-ArrowLine $MS ($xOut - 0.08) $ym ($xOut - $Steps * $tread - 0.28) $ym "A-STAIR" 0.16
+        Add-Label $MS ($xOut - $Steps * $tread * 0.5) ($ym + 0.38) "UP" 0.11 0.5 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+    }
+}
+
 function Draw-SlidingGateH {
     param($MS, [double]$x1, [double]$x2, [double]$y1, [double]$y2)
     $ym = ($y1 + $y2) * 0.5; $j = 0.06
@@ -352,8 +461,8 @@ function Draw-SpecElevator {
 }
 
 function Draw-SpecStair {
-    param($MS, $St, [double]$ox, [double]$oy, [bool]$IsGround = $true)
-    # V6 3D-CONSISTENT CLOSED-SPINE 1-HR FIRE STAIR (solid lower treads -> 45-deg cut -> dashed upper treads!)
+    param($MS, $St, [double]$ox, [double]$oy, [bool]$IsGround = $true, [string]$LabelText = "1-HR CLOSED STAIR")
+    # V6 3D-CONSISTENT CLOSED-SPINE STAIRCASE (solid lower treads -> 45-deg cut -> dashed upper treads + handrails!)
     if ($null -eq $St -or $null -eq $St.flights -or @($St.flights).Count -eq 0) { return }
     $flts = @($St.flights)
     $totR = if ($null -ne $St.PSObject.Properties['total_risers'] -and $null -ne $St.total_risers) { [int]$St.total_risers } else { 24 }
@@ -425,7 +534,10 @@ function Draw-SpecStair {
                 Add-Label $MS $lx $lblBotY "DN" 0.16 0.8 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
                 Add-Label $MS $rx $lblBotY "UP" 0.16 0.8 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
             }
-            Add-Label $MS (($sx1 + $sx2) * 0.5) ($my + 0.22) "1-HR CLOSED STAIR" 0.15 ([Math]::Max(1.6, ($sx2 - $sx1) - 0.1)) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+            # Crisp inner stair handrail lines along stair well
+            Add-Line $MS ($sm1 - 0.05) $sy1 ($sm1 - 0.05) $sy2 "A-DOOR" | Out-Null
+            Add-Line $MS ($sm2 + 0.05) $sy1 ($sm2 + 0.05) $sy2 "A-DOOR" | Out-Null
+            Add-Label $MS (($sx1 + $sx2) * 0.5) ($my + 0.22) $LabelText 0.15 ([Math]::Max(1.6, ($sx2 - $sx1) - 0.1)) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
             return
         }
     }
@@ -459,7 +571,7 @@ function Draw-SpecStair {
         $fIdx++
     }
     if ($null -ne $ec) {
-        Add-Label $MS ($ox + ([double]$ec.x1 + [double]$ec.x2) * 0.5) ($oy + [double]$ec.y2 - 0.45) "1-HR CLOSED STAIR ($($totR)R)" 0.15 ([Math]::Max(1.6, [double]$ec.x2 - [double]$ec.x1 - 0.1)) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+        Add-Label $MS ($ox + ([double]$ec.x1 + [double]$ec.x2) * 0.5) ($oy + [double]$ec.y2 - 0.45) ("$LabelText ($($totR)R)") 0.15 ([Math]::Max(1.6, [double]$ec.x2 - [double]$ec.x1 - 0.1)) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
     }
 }
 
@@ -558,6 +670,15 @@ function Place-VanityWithBasin {
             Insert-ProBlock $MS "Sink - Oval top"       $cx          $cy $scB $scB 90.0 0.0  0.0  "A-SANR" | Out-Null
             Insert-ProBlock $MS "Faucet - Bathroom top" ($cx - 0.19) $cy $scF $scF 90.0 0.0 -1.75 "A-DOOR" | Out-Null
         }
+    } elseif ($WallFace -eq "BOT") {
+        Add-Line $MS $x1 ($y1 + 0.04) $x2 ($y1 + 0.04) "A-FURN" | Out-Null
+        Add-Line $MS ($x1 + 0.06) ($y1 + 0.02) ($x2 - 0.06) ($y1 + 0.02) "A-GLAZ" | Out-Null
+        $cy = ($y1 + $y2) * 0.5 + 0.03
+        for ($k = 0; $k -lt $BasinCount; $k++) {
+            $cx = $x1 + ($x2 - $x1) * (($k + 0.5) / $BasinCount)
+            Insert-ProBlock $MS "Sink - Oval top"       $cx $cy          $scB $scB 180.0 0.0  0.0  "A-SANR" | Out-Null
+            Insert-ProBlock $MS "Faucet - Bathroom top" $cx ($cy - 0.19) $scF $scF 180.0 0.0 -1.75 "A-DOOR" | Out-Null
+        }
     } elseif ($WallFace -eq "RIGHT") {
         Add-Line $MS ($x2 - 0.04) $y1 ($x2 - 0.04) $y2 "A-FURN" | Out-Null
         Add-Line $MS ($x2 - 0.02) ($y1 + 0.06) ($x2 - 0.02) ($y2 - 0.06) "A-GLAZ" | Out-Null
@@ -567,5 +688,153 @@ function Place-VanityWithBasin {
             Insert-ProBlock $MS "Sink - Oval top"       $cx          $cy $scB $scB 270.0 0.0  0.0  "A-SANR" | Out-Null
             Insert-ProBlock $MS "Faucet - Bathroom top" ($cx + 0.19) $cy $scF $scF 270.0 0.0 -1.75 "A-DOOR" | Out-Null
         }
+    }
+}
+
+# ==============================================================================
+# V2.0 BUILT-IN ARCHITECTURAL WET-ZONE & KITCHEN FIXTURE ASSEMBLIES (PURE ARCH)
+# ==============================================================================
+function Draw-ShowerTray {
+    # Architectural Walk-In Shower Enclosure: tiled tray + glass screen + floor drain + diagonal fall lines
+    param($MS, [double]$x1, [double]$y1, [double]$x2, [double]$y2, [string]$WallFace = "TOP")
+    $xm = ($x1 + $x2) * 0.5; $ym = ($y1 + $y2) * 0.5
+    $dx = if ($WallFace -eq "LEFT") { $x1 + ($x2 - $x1) * 0.30 } elseif ($WallFace -eq "RIGHT") { $x2 - ($x2 - $x1) * 0.30 } else { $xm }
+    $dy = if ($WallFace -eq "TOP")  { $y2 - ($y2 - $y1) * 0.30 } elseif ($WallFace -eq "BOT")   { $y1 + ($y2 - $y1) * 0.30 } else { $ym }
+    Add-Rect   $MS $x1 $y1 $x2 $y2 "A-SANR" 0.02 | Out-Null
+    Add-Rect   $MS ($x1 + 0.05) ($y1 + 0.05) ($x2 - 0.05) ($y2 - 0.05) "A-FURN" | Out-Null
+    # Diagonal tile drainage slopes to stainless drain
+    Add-Line   $MS ($x1 + 0.05) ($y1 + 0.05) $dx $dy "A-FURN" | Out-Null
+    Add-Line   $MS ($x2 - 0.05) ($y1 + 0.05) $dx $dy "A-FURN" | Out-Null
+    Add-Line   $MS ($x1 + 0.05) ($y2 - 0.05) $dx $dy "A-FURN" | Out-Null
+    Add-Line   $MS ($x2 - 0.05) ($y2 - 0.05) $dx $dy "A-FURN" | Out-Null
+    Add-Circle $MS $dx $dy 0.055 "A-SANR" | Out-Null
+    Add-Circle $MS $dx $dy 0.022 "A-SANR" | Out-Null
+    # Frameless glass shower screen highlight on exposed side opposite wall face
+    if ($WallFace -eq "TOP") {
+        Add-Line $MS $x1 ($y1 + 0.015) ($x1 + ($x2 - $x1) * 0.65) ($y1 + 0.015) "A-GLAZ" | Out-Null
+    } elseif ($WallFace -eq "BOT") {
+        Add-Line $MS $x1 ($y2 - 0.015) ($x1 + ($x2 - $x1) * 0.65) ($y2 - 0.015) "A-GLAZ" | Out-Null
+    } elseif ($WallFace -eq "LEFT") {
+        Add-Line $MS ($x2 - 0.015) $y1 ($x2 - 0.015) ($y1 + ($y2 - $y1) * 0.65) "A-GLAZ" | Out-Null
+    } else {
+        Add-Line $MS ($x1 + 0.015) $y1 ($x1 + 0.015) ($y1 + ($y2 - $y1) * 0.65) "A-GLAZ" | Out-Null
+    }
+}
+
+function Draw-Bathtub {
+    # Built-in Architectural Alcove Bathtub (outer surround + beveled inner basin + drain + wall faucet)
+    param($MS, [double]$x1, [double]$y1, [double]$x2, [double]$y2)
+    $w = $x2 - $x1; $h = $y2 - $y1
+    Add-Rect $MS $x1 $y1 $x2 $y2 "A-SANR" 0.02 | Out-Null
+    $pad = 0.08
+    $ix1 = $x1 + $pad; $iy1 = $y1 + $pad; $ix2 = $x2 - $pad; $iy2 = $y2 - $pad
+    $ch  = [Math]::Min(0.14, [Math]::Min($w, $h) * 0.18)
+    # Chamfered oval-like inner basin polyline
+    Add-Poly $MS @(
+        ($ix1 + $ch), $iy1, ($ix2 - $ch), $iy1, $ix2, ($iy1 + $ch), $ix2, ($iy2 - $ch),
+        ($ix2 - $ch), $iy2, ($ix1 + $ch), $iy2, $ix1, ($iy2 - $ch), $ix1, ($iy1 + $ch)
+    ) "A-SANR" $true 0.012 | Out-Null
+    if ($w -ge $h) {
+        $ym = ($y1 + $y2) * 0.5
+        Add-Circle $MS ($ix1 + 0.18) $ym 0.04 "A-SANR" | Out-Null
+        Add-Line   $MS $x1 $ym ($ix1 + 0.06) $ym "A-DOOR" | Out-Null
+    } else {
+        $xm = ($x1 + $x2) * 0.5
+        Add-Circle $MS $xm ($iy1 + 0.18) 0.04 "A-SANR" | Out-Null
+        Add-Line   $MS $xm $y1 $xm ($iy1 + 0.06) "A-DOOR" | Out-Null
+    }
+}
+
+function Draw-JacuzziSpa {
+    # Recessed Luxury Jacuzzi Spa Tub (outer marble deck + octagonal inner basin + 4 corner jets + drain!)
+    param($MS, [double]$x1, [double]$y1, [double]$x2, [double]$y2)
+    $w = $x2 - $x1; $h = $y2 - $y1; $xm = ($x1 + $x2) * 0.5; $ym = ($y1 + $y2) * 0.5
+    Add-Rect $MS $x1 $y1 $x2 $y2 "A-SANR" 0.025 | Out-Null
+    $p = 0.12; $c = [Math]::Min(0.28, [Math]::Min($w, $h) * 0.20)
+    $ix1 = $x1 + $p; $iy1 = $y1 + $p; $ix2 = $x2 - $p; $iy2 = $y2 - $p
+    Add-Poly $MS @(
+        ($ix1 + $c), $iy1, ($ix2 - $c), $iy1, $ix2, ($iy1 + $c), $ix2, ($iy2 - $c),
+        ($ix2 - $c), $iy2, ($ix1 + $c), $iy2, $ix1, ($iy2 - $c), $ix1, ($iy1 + $c)
+    ) "A-SANR" $true 0.015 | Out-Null
+    # Inner seating bench + center drain + 4 hydro-jets
+    $p2 = 0.28
+    if ($w -gt 1.0 -and $h -gt 1.0) {
+        Add-Rect $MS ($x1 + $p2) ($y1 + $p2) ($x2 - $p2) ($y2 - $p2) "A-FURN" | Out-Null
+    }
+    Add-Circle $MS $xm $ym 0.06 "A-SANR" | Out-Null
+    $jets = @(
+        @(([double]($ix1 + 0.18)), ([double]($iy1 + 0.18))),
+        @(([double]($ix2 - 0.18)), ([double]($iy1 + 0.18))),
+        @(([double]($ix1 + 0.18)), ([double]($iy2 - 0.18))),
+        @(([double]($ix2 - 0.18)), ([double]($iy2 - 0.18)))
+    )
+    foreach ($jp in $jets) {
+        Add-Circle $MS ([double]$jp[0]) ([double]$jp[1]) 0.035 "A-GLAZ" | Out-Null
+    }
+}
+
+function Draw-KitchenCounter {
+    # Built-in Architectural Kitchen Counter Slab (60cm depth) with Double Stainless Sink + 4-Burner Cooktop!
+    param($MS, [double]$x1, [double]$y1, [double]$x2, [double]$y2, [string]$WallFace = "TOP", [bool]$WithSink = $true, [bool]$WithCooktop = $true)
+    $w = $x2 - $x1; $h = $y2 - $y1
+    Add-Rect $MS $x1 $y1 $x2 $y2 "A-SANR" 0.02 | Out-Null
+    $isHoriz = ($w -ge $h)
+    # Backsplash ledge against host wall
+    switch ($WallFace) {
+        "TOP"   { Add-Line $MS $x1 ($y2 - 0.04) $x2 ($y2 - 0.04) "A-FURN" | Out-Null }
+        "BOT"   { Add-Line $MS $x1 ($y1 + 0.04) $x2 ($y1 + 0.04) "A-FURN" | Out-Null }
+        "LEFT"  { Add-Line $MS ($x1 + 0.04) $y1 ($x1 + 0.04) $y2 "A-FURN" | Out-Null }
+        "RIGHT" { Add-Line $MS ($x2 - 0.04) $y1 ($x2 - 0.04) $y2 "A-FURN" | Out-Null }
+    }
+    if ($isHoriz) {
+        $ym = ($y1 + $y2) * 0.5
+        if ($WithSink -and $w -ge 1.10) {
+            $sx = $x1 + [Math]::Min(0.85, $w * 0.28)
+            Add-Rect $MS ($sx - 0.42) ($ym - 0.21) ($sx + 0.42) ($ym + 0.21) "A-SANR" | Out-Null
+            Add-Rect $MS ($sx - 0.37) ($ym - 0.17) ($sx - 0.03) ($ym + 0.17) "A-FURN" | Out-Null
+            Add-Rect $MS ($sx + 0.03) ($ym - 0.17) ($sx + 0.37) ($ym + 0.17) "A-FURN" | Out-Null
+            Add-Circle $MS ($sx - 0.20) $ym 0.03 "A-SANR" | Out-Null
+            Add-Circle $MS ($sx + 0.20) $ym 0.03 "A-SANR" | Out-Null
+        }
+        if ($WithCooktop -and $w -ge 1.90) {
+            $cx = $x2 - [Math]::Min(0.85, $w * 0.28)
+            Add-Rect $MS ($cx - 0.32) ($ym - 0.23) ($cx + 0.32) ($ym + 0.23) "A-DOOR" | Out-Null
+            Add-Circle $MS ($cx - 0.15) ($ym - 0.10) 0.075 "A-DOOR" | Out-Null
+            Add-Circle $MS ($cx + 0.15) ($ym - 0.10) 0.090 "A-DOOR" | Out-Null
+            Add-Circle $MS ($cx - 0.15) ($ym + 0.10) 0.085 "A-DOOR" | Out-Null
+            Add-Circle $MS ($cx + 0.15) ($ym + 0.10) 0.065 "A-DOOR" | Out-Null
+        }
+    } else {
+        $xm = ($x1 + $x2) * 0.5
+        if ($WithSink -and $h -ge 1.10) {
+            $sy = $y1 + [Math]::Min(0.85, $h * 0.28)
+            Add-Rect $MS ($xm - 0.21) ($sy - 0.42) ($xm + 0.21) ($sy + 0.42) "A-SANR" | Out-Null
+            Add-Rect $MS ($xm - 0.17) ($sy - 0.37) ($xm + 0.17) ($sy - 0.03) "A-FURN" | Out-Null
+            Add-Rect $MS ($xm - 0.17) ($sy + 0.03) ($xm + 0.17) ($sy + 0.37) "A-FURN" | Out-Null
+            Add-Circle $MS $xm ($sy - 0.20) 0.03 "A-SANR" | Out-Null
+            Add-Circle $MS $xm ($sy + 0.20) 0.03 "A-SANR" | Out-Null
+        }
+        if ($WithCooktop -and $h -ge 1.90) {
+            $cy = $y2 - [Math]::Min(0.85, $h * 0.28)
+            Add-Rect $MS ($xm - 0.23) ($cy - 0.32) ($xm + 0.23) ($cy + 0.32) "A-DOOR" | Out-Null
+            Add-Circle $MS ($xm - 0.10) ($cy - 0.15) 0.075 "A-DOOR" | Out-Null
+            Add-Circle $MS ($xm + 0.10) ($cy - 0.15) 0.090 "A-DOOR" | Out-Null
+            Add-Circle $MS ($xm - 0.10) ($cy + 0.15) 0.085 "A-DOOR" | Out-Null
+            Add-Circle $MS ($xm + 0.10) ($cy + 0.15) 0.065 "A-DOOR" | Out-Null
+        }
+    }
+}
+
+function Draw-LaundryWasher {
+    # Built-in Washer / Dryer Laundry Appliance Unit (60x60cm or side-by-side 120x60cm)
+    param($MS, [double]$x1, [double]$y1, [double]$x2, [double]$y2)
+    $w = $x2 - $x1; $h = $y2 - $y1
+    $cnt = if ($w -ge 1.15 -and $w -ge $h) { 2 } else { 1 }
+    for ($k = 0; $k -lt $cnt; $k++) {
+        $ux1 = $x1 + $k * ($w / $cnt) + 0.02
+        $ux2 = $x1 + ($k + 1) * ($w / $cnt) - 0.02
+        Add-Rect   $MS $ux1 $y1 $ux2 $y2 "A-SANR" 0.015 | Out-Null
+        Add-Circle $MS (($ux1 + $ux2) * 0.5) (($y1 + $y2) * 0.5) ([Math]::Min(0.19, [Math]::Min($ux2 - $ux1, $h) * 0.32)) "A-FURN" | Out-Null
+        Add-Label  $MS (($ux1 + $ux2) * 0.5) (($y1 + $y2) * 0.5) $(if ($k -eq 0) { "W" } else { "D" }) 0.11 0.4 "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
     }
 }

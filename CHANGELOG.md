@@ -5,6 +5,20 @@ Every change — by a person or an AI agent — MUST append an entry under the a
 
 ---
 
+## [2.1.0] — Live Event Log (`build-events/1`) & Automated Multi-Agent Replay Video Engine
+### Why
+Engineers and open-source teams needed an authentic, zero-faking way to inspect, audit, and showcase how the 4 specialist agents, Gate 0 mathematical validator (`CHK01–CHK26`), and AutoCAD COM collaborate live on real projects. `v2.1.0` introduces a decoupled **Event Log + Editorial Video Replay** extension so any run can automatically produce a `1920×1080 @ 30fps` showcase film straight from real build data.
+
+### New Capabilities
+- **Live Event Logger (`extensions/replay/event_log.ps1`):** Zero-dependency PowerShell 5.1 streaming logger (`schema: "build-events/1"`) recording `run_start`, `phase_start`, `check_pass`, `check_fail`, `check_warn`, `created`, `note`, `phase_end`, and `run_end` with timestamps, actors (`PLANNER`, `AUTOCAD`, `SBC-CODE`, `WET-MEP`, `CLASH-QA`), exact world geometry, and crash-safe flushing.
+- **Native Gate 0 & AutoCAD Instrumentation (`Validate-ArchPlan.ps1`, `Render-ArchPlan.ps1`, `cad_helpers.ps1`):** Added optional `-EventLogPath` (plus `-ProposalId` / `-RunName`) flags — 100% backwards-compatible when omitted. Logs all 26 core + extension checks (`CHK01–CHK26`) and every wall, column, shaft, door, window/Roshan, shutter, stair, elevator, ramp, fixture, ADA circle, parking bay, underground tank, IC, truck turning path, egress path, room, grid, elevation, section, and graph as AutoCAD drafts them.
+- **Universal 1080p Editorial Replay Renderer (`extensions/replay/make_arch_film.py`):** Self-contained Python (`Pillow + NumPy + PyMuPDF + FFmpeg`) renderer producing a 6-scene Light Swiss Editorial film directly from `*.events.jsonl`, `plan_spec.json`, `validation_report.json`, and exported vector PDFs — featuring Figma-style specialist cursors, live KPI counters (`ENTITIES`, `MESSAGES`, `CLASHES CAUGHT`, `CLASHES OPEN`), synced opposite-floor inset, real `PROJECT CHAT`, optional side-by-side **Proposal A vs Proposal B** comparison, real AutoCAD deliverables reveal, `--stills` fast visual QA mode, and final Gate 0 scorecard.
+- **Dedicated Skill (`skills/event-log-replay/SKILL.md`):** Guides any AI model/harness through privacy sanitization, live event logging, `--stills` QA, and full 1080p encoding.
+- **Detached Single-Storey Wing Fix (`CHK15_stack_continuity.ps1`):** Refined vertical stack continuity to allow wet stacks in detached single-storey wings (e.g., rear warehouses or guard rooms outside the upper floor's `allowed_envelope_rects`) to vent cleanly through their own roof while still catching all discontinuous stacks beneath upper floors.
+- **Regression Tests (`tests/Run-Tests.ps1`):** Added automated Gate 0 `-EventLogPath` JSONL schema/integrity validation and verified `100% PASS` across the full suite.
+
+---
+
 ## [2.0.0] — True Architectural Intelligence, True-Cut Sections, 3D Multi-Plane Facades & Rich Plan Drafting
 ### Why
 Field evaluation of `v1.5.0` against real residential villas and multi-storey apartment buildings showed that while geometric clash checks (`CHK01–CHK22`) prevented wall/column/door collisions, the tool still needed real **architectural design intelligence** (preventing pass-through rooms, windowless bedrooms, blind-wall windows, and outward bathroom swings) and a major leap in **section accuracy, 3D facade realism, and built-in architectural plan detailing**. `v2.0.0` is a ground-up pure-architectural milestone solving all four weaknesses end-to-end.

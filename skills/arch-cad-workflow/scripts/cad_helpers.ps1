@@ -513,6 +513,18 @@ function Get-ArchBlockExtensionPaths {
 }
 
 # ==============================================================================
+# PLUGIN REPLAY HELPER: Resolve extensions/replay/event_log.ps1 path
+# Usage in caller script: $ev = Get-ArchEventLogScriptPath; if ($ev) { . $ev }
+# ==============================================================================
+function Get-ArchEventLogScriptPath {
+    if ($PSScriptRoot) {
+        $cand = Join-Path $PSScriptRoot "..\..\..\extensions\replay\event_log.ps1"
+        if (Test-Path $cand) { return (Resolve-Path $cand).Path }
+    }
+    return $null
+}
+
+# ==============================================================================
 # V1.3 UNIVERSAL SHEET-FRAMING, AUTO-PLOT, SCHEDULE TABLE & WRAPPED NOTES ENGINE
 # ==============================================================================
 

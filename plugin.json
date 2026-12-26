@@ -1,7 +1,7 @@
 {
   "name": "arch-cad-studio",
   "displayName": "Architectural CAD Studio",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Open-source (GNU AGPLv3), extensible multi-agent architectural design, mathematical clash validation (Gate 0), AutoCAD drafting, and client-clean PDF delivery studio. Built for engineers across AI platforms to self-evolve with new building codes, typologies, CAD primitives, and clash invariants.",
   "logo": "assets/logo.svg",
   "suggestedPrompts": [

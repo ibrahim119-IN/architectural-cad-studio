@@ -39,7 +39,8 @@ Standard AI coding/design prompts fail on real architectural CAD drawings: walls
 3. **Blocking Mathematical Gate 0 (`Validate-ArchPlan.ps1`)** enforcing **14 core geometric invariants (`CHK01–CHK14`)** + automatic runtime discovery of **12 extension validators (`CHK15–CHK26` in `extensions/validators/`)** covering vertical stack continuity, fire enclosures, ADA door zones/grab bars, stair landing clearances, truck/sewer networks, unique schedule tags, tag bubble overlaps, sheet fill/overflow QA, **minimum clear room proportions (`CHK23`), daylighting & zero blind-boundary windows (`CHK24`), zero pass-through circulation & wet-zone privacy (`CHK25`), and vertical facade window alignment (`CHK26`)**.
 4. **Universal Pure-Architectural AutoCAD COM Drafting & Multi-Sheet Package Engine (`Render-ArchPlan.ps1` + `Export-SheetPackage.ps1`)** — produces a full consultancy deliverable for **any building typology** (Residential Villas, Multi-Storey Apartment Buildings with Basements & `typical_count`, Medical Clinics, Corporate Offices, and Mixed-Use Commercial/Warehouse) on rectangular, corner, or chamfered plots (`plot_polygon`): Master A1 Overview Board (`A-000`, auto 2×2 grid for 3+ storeys), zoomed floor plans (`A-101..N`) with exact 2D wall merger (`Emit-MergedWalls`), built-in architectural wet/kitchen assemblies (showers, tubs, Jacuzzi spas, galley kitchen counters with sinks & cooktops, washers, multi-track sliding terrace doors, exterior entry steps), outside-wall window tags, global 2D collision-free room labels, 3D-consistent stairs, telescopic elevator, ADA ramps, underground tanks, and truck paths; Roof & Drainage Plan (`A-10R`); **3D multi-plane depth-sorted Elevations** with foreground occlusion, cantilever soffit shadows, stone surrounds, glazing sheen, sun-fins, glass terrace balustrades, and pergolas + **True-Cut Sections `A-A` / `B-B`** with cut openings, interior elevations beyond, drop beams, footings, and accurate profile vs. transverse stair geometry (`A-201` / `A-202`); typology-aware 4-panel Design Study Graphs (`A-301`); and Schedules + 1:10 Construction Details (`A-401`), all with `IsQuiescent` protection, COM busy-retry (`IOleMessageFilter`), and auto Portrait/Landscape `Plot-WindowPdf` framing.
 5. **100% Overlapping 1:20 Visual Tile QA + Client-Clean Sanitization Gate** & lossless vector PDF packaging.
-6. **Live Self-Evolution Protocol (`evolve-cad-plugin`)** allowing any AI or engineer to extend codes, typologies, CAD primitives, and clash validators during live work without breaking core scripts.
+6. **Live Data-Driven Event Log & 1080p Video Replay (`v2.1.0`, `extensions/replay/`):** Pass `-EventLogPath` to `Validate-ArchPlan.ps1` / `Render-ArchPlan.ps1` to stream every Gate 0 check, clash caught, fix, and AutoCAD entity to a `build-events/1` JSONL log — then turn it into an editorial `1920×1080 @ 30fps` multi-agent showcase film (`make_arch_film.py`) with Figma-style cursors, live counters, `PROJECT CHAT`, dual-proposal comparison, and final scorecard.
+7. **Live Self-Evolution Protocol (`evolve-cad-plugin`)** allowing any AI or engineer to extend codes, typologies, CAD primitives, and clash validators during live work without breaking core scripts.
 
 ---
 
@@ -67,12 +68,14 @@ architectural-cad-studio/
 ├── skills/
 │   ├── arch-cad-workflow/             # Core 7-stage pipeline, references/ & scripts/
 │   ├── client-clean-delivery/         # 1:20 visual tile QA, sanitization & vector PDFs
+│   ├── event-log-replay/              # Live build-events/1 logging & 1080p multi-agent replay films
 │   └── evolve-cad-plugin/             # Live AI self-evolution & safe extension protocol
 ├── extensions/                        # Modular Drop-In Extension Registry
 │   ├── codes/                         # Regional building codes (Madinah, Riyadh Salmani, Jeddah, Dubai DM, Egypt)
 │   ├── templates/                     # Building typologies (Villa, Apartment Building, Clinic/Office, Mixed-Use)
 │   ├── blocks/                        # Auto-loaded PowerShell AutoCAD primitive packs
-│   └── validators/                    # Auto-discovered Gate 0 clash hooks (CHK15+)
+│   ├── validators/                    # Auto-discovered Gate 0 clash hooks (CHK15+)
+│   └── replay/                        # Event log emitter (event_log.ps1) + 1080p video engine (make_arch_film.py)
 └── adapters/                          # Platform adapters (claude-code, gemini-cli, cursor, antigravity, universal)
 ```
 
@@ -123,6 +126,7 @@ Any engineer or AI agent can expand `arch-cad-studio` cleanly without touching c
 | New building typology blueprint | `extensions/templates/<typology>.md` | Loaded in Stage 1 & by `arch-planner` |
 | New AutoCAD COM primitive pack | `extensions/blocks/<pack>.ps1` | Auto-loaded via `Get-ArchBlockExtensionPaths` |
 | New Gate 0 clash check (`CHK15+`) | `extensions/validators/CHK<NN>_<slug>.ps1` | **Auto-executed by `Validate-ArchPlan.ps1`** |
+| Live Event Log & 1080p Video Replay | `extensions/replay/` (`event_log.ps1`, `make_arch_film.py`) | Opt-in via `-EventLogPath` on `Validate-ArchPlan.ps1` / `Render-ArchPlan.ps1` |
 
 ---
 
@@ -130,6 +134,7 @@ Any engineer or AI agent can expand `arch-cad-studio` cleanly without touching c
 - **Mathematical Gate 0 (`Validate-ArchPlan.ps1`):** Windows PowerShell 5.1 (built into Windows) or PowerShell 7+ on Windows, macOS or Linux. Zero external dependencies.
 - **AutoCAD COM Drafting Scripts (`cad_*.ps1`):** Windows + Autodesk AutoCAD (tested on AutoCAD 2027).
 - **Lossless Multi-Page Vector PDF Merger (`merge_pdfs.mjs`):** Node.js + `pdf-lib` (`npm install pdf-lib`).
+- **Automated 1080p Event-Log Video Renderer (`extensions/replay/make_arch_film.py`, optional):** Python 3.10+ (`pip install pillow numpy matplotlib pymupdf`) + `ffmpeg`.
 - **No AutoCAD?** The workflow stops after Gate 0 and hands you a validated `plan_spec.json` + report to draft in any CAD tool.
 
 ## Security

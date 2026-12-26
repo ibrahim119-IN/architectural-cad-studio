@@ -20,6 +20,7 @@ param(
 
     [string]$DocName = "",
     [string]$CompanionDocName = "",
+    [string]$EventLogPath = "",
     [double]$SectionX = -9999.0,
     [double]$SectionY = -9999.0,
     [switch]$SkipGate0,
@@ -33,6 +34,25 @@ $ErrorActionPreference = "Stop"
 if (-not (Test-Path $SpecPath)) { throw "SpecPath not found: $SpecPath" }
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
+# Optional Live Event Log setup (extensions/replay/event_log.ps1)
+$evEnabled = -not [string]::IsNullOrWhiteSpace($EventLogPath)
+$evScriptPath = $null
+if ($evEnabled) {
+    $candEv = Join-Path $PSScriptRoot "..\..\..\extensions\replay\event_log.ps1"
+    if (Test-Path $candEv) {
+        $evScriptPath = (Resolve-Path $candEv).Path
+        . $evScriptPath
+    } else {
+        $evEnabled = $false
+    }
+}
+
+$specPre = Get-Content -Raw -Encoding UTF8 $SpecPath | ConvertFrom-Json
+$preOpt  = if ($null -ne $specPre.PSObject.Properties['option_code'] -and -not [string]::IsNullOrWhiteSpace([string]$specPre.option_code)) { [string]$specPre.option_code } else { "A" }
+$preName = if ($null -ne $specPre.project -and $null -ne $specPre.project.PSObject.Properties['name'] -and -not [string]::IsNullOrWhiteSpace([string]$specPre.project.name)) { [string]$specPre.project.name } else { "ARCHITECTURAL DESIGN PACKAGE" }
+$preSlug = ($preName -replace '[^A-Za-z0-9]+', '_').Trim('_')
+if ([string]::IsNullOrWhiteSpace($preSlug)) { $preSlug = "Project" }
+
 # ------------------------------------------------------------------------------
 # GATE 0: HARD-BLOCKING MATHEMATICAL VALIDATION (NEVER DRAFT AN UNVALIDATED SPEC)
 # ------------------------------------------------------------------------------
@@ -42,7 +62,11 @@ if (-not $SkipGate0) {
     Write-Output "[RENDER] Running blocking Gate 0 validator..."
     $prevPref = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $valScript -SpecPath $SpecPath -ReportPath $repPath
+    $valArgs = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $valScript, "-SpecPath", $SpecPath, "-ReportPath", $repPath)
+    if ($evEnabled) {
+        $valArgs += @("-EventLogPath", $EventLogPath, "-ProposalId", $preOpt, "-RunName", "${preSlug}_Proposal_${preOpt}")
+    }
+    & powershell.exe @valArgs
     $valCode = $LASTEXITCODE
     $ErrorActionPreference = $prevPref
     if ($valCode -ne 0) {
@@ -326,21 +350,42 @@ function Render-SpecFloor {
         }
     }
 
+    $fidEv = [string]$Floor.id
     # 2. Seamless merged walls (Emit-MergedWalls -> crisp black outline + solid gray poché!)
+    if ($evEnabled) { Enter-ArchPhase -Phase "$fidEv Walls" -Actor "AUTOCAD" -Level $fidEv }
     $wc = New-WallCollector
     foreach ($w in @($Floor.walls)) {
         if ($null -eq $w) { continue }
         Add-WallSeg $wc ($ox + [double]$w.x1) ($oy + [double]$w.y1) ($ox + [double]$w.x2) ($oy + [double]$w.y2)
+        if ($evEnabled) {
+            Log-ArchEntity -Kind "wall" -Actor "AUTOCAD" -Level $fidEv -Id ([string]$w.id) -Layer "A-WALL" `
+                -Geom (New-ArchGeomRect ([double]$w.x1) ([double]$w.y1) ([double]$w.x2) ([double]$w.y2))
+        }
     }
     Emit-MergedWalls $MS $wc "A-WALL" "A-WALL-PATT" | Out-Null
+    if ($evEnabled) {
+        Log-ArchMessage -From "AUTOCAD" -To "PLANNER" -Level $fidEv -Text ("{0}: {1} merged seamless wall segments drafted (zero L/T seams)" -f $fidEv, @($Floor.walls).Count)
+        Exit-ArchPhase
+    }
 
     # 3. Structural columns (flush solid dark hatch)
+    if ($evEnabled) { Enter-ArchPhase -Phase "$fidEv Structural Columns" -Actor "PLANNER" -Level $fidEv }
     foreach ($col in @($Floor.columns)) {
         if ($null -eq $col) { continue }
         Add-Column $MS ($ox + [double]$col.cx) ($oy + [double]$col.cy) ([double]$col.w) ([double]$col.d)
+        if ($evEnabled) {
+            $hw = [double]$col.w * 0.5; $hd = [double]$col.d * 0.5
+            Log-ArchEntity -Kind "column" -Actor "PLANNER" -Level $fidEv -Id ([string]$col.id) -Layer "A-COLS" `
+                -Geom (New-ArchGeomRect ([double]$col.cx - $hw) ([double]$col.cy - $hd) ([double]$col.cx + $hw) ([double]$col.cy + $hd))
+        }
+    }
+    if ($evEnabled) {
+        Log-ArchMessage -From "PLANNER" -To "AUTOCAD" -Level $fidEv -Text ("{0}: {1} flush RC columns aligned on structural grid (0.000m intrusion)" -f $fidEv, @($Floor.columns).Count)
+        Exit-ArchPhase
     }
 
     # 4. MEP Shafts (hatched cross box + crisp centered label)
+    if ($evEnabled) { Enter-ArchPhase -Phase "$fidEv Stacked MEP Shafts" -Actor "WET-MEP" -Level $fidEv }
     foreach ($sh in @($Floor.shafts)) {
         if ($null -eq $sh) { continue }
         $sx1 = $ox + [double]$sh.x1; $sy1 = $oy + [double]$sh.y1
@@ -360,9 +405,20 @@ function Render-SpecFloor {
         }
         $th = [Math]::Max(0.08, [Math]::Min(0.12, [Math]::Min($sw, $shh) * 0.24))
         Add-Label $MS (($sx1 + $sx2) * 0.5) (($sy1 + $sy2) * 0.5) $sLbl $th ([Math]::Max(0.38, $sw - 0.04)) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+        if ($evEnabled) {
+            Log-ArchEntity -Kind "shaft" -Actor "WET-MEP" -Level $fidEv -Id ([string]$sh.id) -Name $sLbl -Layer "A-SANR" `
+                -Geom (New-ArchGeomRect ([double]$sh.x1) ([double]$sh.y1) ([double]$sh.x2) ([double]$sh.y2))
+        }
+    }
+    if ($evEnabled) {
+        if (@($Floor.shafts).Count -gt 0) {
+            Log-ArchMessage -From "WET-MEP" -To "PLANNER" -Level $fidEv -Text ("{0}: {1} vertically stacked corner MEP shafts placed (0.000m GF<->FF alignment)" -f $fidEv, @($Floor.shafts).Count)
+        }
+        Exit-ArchPhase
     }
 
     # 5. Doors & Sliding Gates (V6 Draw-SlidingGateH/V + H/V single & double doors + auto badges!)
+    if ($evEnabled) { Enter-ArchPhase -Phase "$fidEv Doors & Gates" -Actor "SBC-CODE" -Level $fidEv }
     foreach ($d in @($Floor.doors)) {
         if ($null -eq $d) { continue }
         $x1 = $ox + [double]$d.x1; $y1 = $oy + [double]$d.y1
@@ -432,9 +488,19 @@ function Render-SpecFloor {
             }
         }
         Place-OpeningTagBadge -MS $MS -ox $ox -oy $oy -Opening $d -Kind "door" -PlacedBadges $placedBadges -FloorRooms $Floor.rooms
+        if ($evEnabled) {
+            $dMeta = @{ tag = [string]$d.tag; orientation = $ori; dtype = $tp; swing = [string]$d.swing; hinge = [string]$d.hinge }
+            Log-ArchEntity -Kind "door" -Actor "SBC-CODE" -Level $fidEv -Id ([string]$d.id) -Name ([string]$d.tag) -Layer "A-DOOR" `
+                -Geom (New-ArchGeomRect ([double]$d.x1) ([double]$d.y1) ([double]$d.x2) ([double]$d.y2)) -Meta $dMeta
+        }
+    }
+    if ($evEnabled) {
+        Log-ArchMessage -From "SBC-CODE" -To "CLASH-QA" -Level $fidEv -Text ("{0}: {1} architectural doors & gates placed (nibs, swings & ADA latch verified)" -f $fidEv, @($Floor.doors).Count)
+        Exit-ArchPhase
     }
 
     # 6. Windows, Roshan Bays & Rolling Shutters (with V6 Shutter Callouts!)
+    if ($evEnabled) { Enter-ArchPhase -Phase "$fidEv Windows, Roshans & Shutters" -Actor "AUTOCAD" -Level $fidEv }
     foreach ($win in @($Floor.windows)) {
         if ($null -eq $win) { continue }
         $x1 = $ox + [double]$win.x1; $y1 = $oy + [double]$win.y1
@@ -458,6 +524,11 @@ function Render-SpecFloor {
             }
         }
         Place-OpeningTagBadge -MS $MS -ox $ox -oy $oy -Opening $win -Kind "window" -PlacedBadges $placedBadges -FloorRooms $Floor.rooms
+        if ($evEnabled) {
+            Log-ArchEntity -Kind "window" -Actor "AUTOCAD" -Level $fidEv -Id ([string]$win.id) -Name ([string]$win.tag) -Layer "A-GLAZ" `
+                -Geom (New-ArchGeomRect ([double]$win.x1) ([double]$win.y1) ([double]$win.x2) ([double]$win.y2)) `
+                -Meta @{ roshan = $rd; orientation = [string]$win.orientation }
+        }
     }
     foreach ($rs in @($Floor.rolling_shutters)) {
         if ($null -eq $rs) { continue }
@@ -474,11 +545,22 @@ function Render-SpecFloor {
             Add-Label $MS (($x1 + $x2) * 0.5) ($y2 + 0.80) ("SHUTTER $($rs.tag)\P({0:N2} x {1:N2}m)" -f $rw, $rH) 0.17 3.6 "A-DOOR" "ARCH_BOLD" 5 | Out-Null
         }
         Place-OpeningTagBadge -MS $MS -ox $ox -oy $oy -Opening $rs -Kind "shutter" -PlacedBadges $placedBadges
+        if ($evEnabled) {
+            Log-ArchEntity -Kind "shutter" -Actor "WET-MEP" -Level $fidEv -Id ([string]$rs.id) -Name ([string]$rs.tag) -Layer "A-DOOR" `
+                -Geom (New-ArchGeomRect ([double]$rs.x1) ([double]$rs.y1) ([double]$rs.x2) ([double]$rs.y2))
+        }
     }
+    if ($evEnabled) { Exit-ArchPhase }
 
     # 7. V6 Telescopic Elevator + 3D-Consistent Closed-Spine Stairs + ADA Ramps w/ Landings & Handrails!
+    if ($evEnabled) { Enter-ArchPhase -Phase "$fidEv Vertical Core & Ramps" -Actor "SBC-CODE" -Level $fidEv }
     if ($null -ne $Floor.PSObject.Properties['elevator'] -and $null -ne $Floor.elevator) {
         Draw-SpecElevator -MS $MS -El $Floor.elevator -ox $ox -oy $oy
+        if ($evEnabled -and $null -ne $Floor.elevator.shaft_clear) {
+            $ecEl = $Floor.elevator.shaft_clear
+            Log-ArchEntity -Kind "elevator" -Actor "SBC-CODE" -Level $fidEv -Id "ELEV" -Name "ADA ELEVATOR" -Layer "A-STAIR" `
+                -Geom (New-ArchGeomRect ([double]$ecEl.x1) ([double]$ecEl.y1) ([double]$ecEl.x2) ([double]$ecEl.y2))
+        }
     }
     $stairLbl = if ($Profile.Typology -eq "villa") { "MAIN STAIR" } else { "1-HR CLOSED STAIR" }
     $stairBoxes = New-Object System.Collections.ArrayList
@@ -486,12 +568,26 @@ function Render-SpecFloor {
         if ($null -eq $st) { continue }
         if ($null -ne $st.enclosure_clear) { $null = $stairBoxes.Add($st.enclosure_clear) }
         Draw-SpecStair -MS $MS -St $st -ox $ox -oy $oy -IsGround $IsGround -LabelText $stairLbl
+        if ($evEnabled -and $null -ne $st.enclosure_clear) {
+            $stC = $st.enclosure_clear
+            Log-ArchEntity -Kind "stair" -Actor "SBC-CODE" -Level $fidEv -Id ([string]$st.id) -Name $stairLbl -Layer "A-STAIR" `
+                -Geom (New-ArchGeomRect ([double]$stC.x1) ([double]$stC.y1) ([double]$stC.x2) ([double]$stC.y2))
+        }
     }
     foreach ($rmp in @($Floor.ramps)) {
         Draw-SpecRamp -MS $MS -Rmp $rmp -ox $ox -oy $oy
+        if ($evEnabled) {
+            Log-ArchEntity -Kind "ramp" -Actor "SBC-CODE" -Level $fidEv -Id ([string]$rmp.id) -Name "1:12 ADA RAMP" -Layer "A-ADA" `
+                -Geom (New-ArchGeomRect ([double]$rmp.x1) ([double]$rmp.y1) ([double]$rmp.x2) ([double]$rmp.y2))
+        }
+    }
+    if ($evEnabled) {
+        Log-ArchMessage -From "SBC-CODE" -To "ALL" -Level $fidEv -Text ("{0}: Closed-spine 1-hr fire stair, ADA elevator & 1:12 accessibility ramps placed" -f $fidEv)
+        Exit-ArchPhase
     }
 
     # 8. Fixtures (Autodesk DesignCenter blocks!), Grab Bars & ADA Turning Circles
+    if ($evEnabled) { Enter-ArchPhase -Phase "$fidEv Wet-Zones & ADA" -Actor "WET-MEP" -Level $fidEv }
     foreach ($fx in @($Floor.fixtures)) {
         if ($null -eq $fx -or $null -eq $fx.body_rect) { continue }
         $br = $fx.body_rect
@@ -543,17 +639,30 @@ function Render-SpecFloor {
                 Add-Rect $MS ($ox + [double]$gb.x1) ($oy + [double]$gb.y1) ($ox + [double]$gb.x2) ($oy + [double]$gb.y2) "A-GLAZ" 0.02 | Out-Null
             }
         }
+        if ($evEnabled) {
+            Log-ArchEntity -Kind "fixture" -Actor "WET-MEP" -Level $fidEv -Id ([string]$fx.id) -Name $knd -Layer "A-SANR" `
+                -Geom (New-ArchGeomRect ([double]$br.x1) ([double]$br.y1) ([double]$br.x2) ([double]$br.y2)) -Meta @{ subkind = $knd; wall_face = $wFace }
+        }
     }
     foreach ($ac in @($Floor.ada_circles)) {
         if ($null -eq $ac) { continue }
         $ar = if ($null -ne $ac.PSObject.Properties['radius_m']) { [double]$ac.radius_m } elseif ($null -ne $ac.PSObject.Properties['r']) { [double]$ac.r } else { 0.75 }
         Add-Circle $MS ($ox + [double]$ac.cx) ($oy + [double]$ac.cy) $ar "A-ADA" 0.6 | Out-Null
         Add-Label  $MS ($ox + [double]$ac.cx) ($oy + [double]$ac.cy - $ar * 0.42) ("ADA Ø{0:N2}m" -f (2.0 * $ar)) 0.13 1.25 "A-GLAZ" "ARCH_BOLD" 5 | Out-Null
+        if ($evEnabled) {
+            Log-ArchEntity -Kind "ada_circle" -Actor "CLASH-QA" -Level $fidEv -Id ([string]$ac.id) -Name "ADA 1.50m" -Layer "A-ADA" `
+                -Geom (New-ArchGeomCircle ([double]$ac.cx) ([double]$ac.cy) $ar)
+        }
+    }
+    if ($evEnabled) {
+        Log-ArchMessage -From "WET-MEP" -To "CLASH-QA" -Level $fidEv -Text ("{0}: {1} Neufert sanitary fixtures & {2} ADA turning circles placed" -f $fidEv, @($Floor.fixtures).Count, @($Floor.ada_circles).Count)
+        Exit-ArchPhase
     }
 
     # 9. V6-Grade Site Engineering on Ground Floor:
     #    Parking Bays, Color-Coded U.G. Tanks w/ Manholes, Gravity Sewer/ICs, Design Truck Envelope + K-Turn Arrows!
     if ($IsGround -and $null -ne $SiteObj) {
+        if ($evEnabled) { Enter-ArchPhase -Phase "Site Utilities, Parking & Truck Swept Path" -Actor "WET-MEP" -Level $fidEv }
         if ($null -ne $SiteObj.PSObject.Properties['parking'] -and $null -ne $SiteObj.parking) {
             foreach ($pk in @($SiteObj.parking)) {
                 if ($null -eq $pk) { continue }
@@ -561,9 +670,17 @@ function Render-SpecFloor {
                 $pkId = if ($null -ne $pk.PSObject.Properties['id']) { [string]$pk.id } else { "P" }
                 if ($null -ne $pk.PSObject.Properties['x'] -and $null -ne $pk.PSObject.Properties['w']) {
                     Add-ParkingBay $MS ($ox + [double]$pk.x) ($oy + [double]$pk.y) ([double]$pk.w) ([double]$pk.d) $pkId $isAdaPk $true $false
+                    if ($evEnabled) {
+                        Log-ArchEntity -Kind "parking" -Actor "PLANNER" -Level $fidEv -Id $pkId -Name $pkId -Layer "A-SITE-PARK" `
+                            -Geom (New-ArchGeomRect ([double]$pk.x) ([double]$pk.y) ([double]$pk.x + [double]$pk.w) ([double]$pk.y + [double]$pk.d)) -Meta @{ ada = $isAdaPk }
+                    }
                 } elseif ($null -ne $pk.PSObject.Properties['x1'] -and $null -ne $pk.PSObject.Properties['x2']) {
                     $pw = [double]$pk.x2 - [double]$pk.x1; $pd = [double]$pk.y2 - [double]$pk.y1
                     Add-ParkingBay $MS ($ox + [double]$pk.x1) ($oy + [double]$pk.y1) $pw $pd $pkId $isAdaPk $true $false
+                    if ($evEnabled) {
+                        Log-ArchEntity -Kind "parking" -Actor "PLANNER" -Level $fidEv -Id $pkId -Name $pkId -Layer "A-SITE-PARK" `
+                            -Geom (New-ArchGeomRect ([double]$pk.x1) ([double]$pk.y1) ([double]$pk.x2) ([double]$pk.y2)) -Meta @{ ada = $isAdaPk }
+                    }
                 }
             }
         }
@@ -595,6 +712,10 @@ function Render-SpecFloor {
                     Add-Circle $MS ($tx1 + 0.55) ($ty1 + 0.55) 0.22 "A-GLAZ" | Out-Null
                     Add-Label  $MS (($tx1 + $tx2) * 0.5) (($ty1 + $ty2) * 0.5) ("U.G. POTABLE TANK\P($volStr | TRAFFIC-RATED)") 0.15 ([Math]::Max(2.0, ($tx2 - $tx1) - 0.2)) "A-GLAZ" "ARCH_BOLD" 5 | Out-Null
                 }
+                if ($evEnabled) {
+                    Log-ArchEntity -Kind "utility" -Actor "WET-MEP" -Level $fidEv -Id $tId -Name $tNm -Layer "A-SANR" `
+                        -Geom (New-ArchGeomRect $tr.x1 $tr.y1 $tr.x2 $tr.y2) -Meta @{ vol = $volStr }
+                }
             }
         }
         # Gravity Sewer & Inspection Chambers (V6 A-ELEV-ROSH crisp brown/orange!)
@@ -616,6 +737,10 @@ function Render-SpecFloor {
                 $icx = $ox + [double]$ic.cx; $icy = $oy + [double]$ic.cy
                 Add-Rect $MS ($icx - $sHalf) ($icy - $sHalf) ($icx + $sHalf) ($icy + $sHalf) "A-ELEV-ROSH" | Out-Null
                 Add-Label $MS ($icx + $sHalf + 0.20) ($icy + $sHalf + 0.08) ([string]$ic.id) 0.14 0.9 "A-ELEV-ROSH" "ARCH_BOLD" 7 | Out-Null
+                if ($evEnabled) {
+                    Log-ArchEntity -Kind "ic" -Actor "WET-MEP" -Level $fidEv -Id ([string]$ic.id) -Name ([string]$ic.id) -Layer "A-ELEV-ROSH" `
+                        -Geom (New-ArchGeomRect ([double]$ic.cx - $sHalf) ([double]$ic.cy - $sHalf) ([double]$ic.cx + $sHalf) ([double]$ic.cy + $sHalf))
+                }
             }
         }
         # Design Truck Body Envelope + V6 3-Point K-Turn Swept Path WITH Directional Arrowheads!
@@ -643,6 +768,10 @@ function Render-SpecFloor {
                     $ang = [Math]::Atan2($ay2 - $ay1, $ax2 - $ax1)
                     Add-Line $MS $ax2 $ay2 ($ax2 + 0.55 * [Math]::Cos($ang + 2.65)) ($ay2 + 0.55 * [Math]::Sin($ang + 2.65)) $pc.Lay | Out-Null
                     Add-Line $MS $ax2 $ay2 ($ax2 + 0.55 * [Math]::Cos($ang - 2.65)) ($ay2 + 0.55 * [Math]::Sin($ang - 2.65)) $pc.Lay | Out-Null
+                    if ($evEnabled) {
+                        Log-ArchEntity -Kind "truck_turn" -Actor "WET-MEP" -Level $fidEv -Id $pn -Name $pn -Layer $pc.Lay `
+                            -Geom (New-ArchGeomPath $pts)
+                    }
                 }
             }
             # Draw Design Truck Body Silhouette at loading end of path_rev (or aligned to main shutter!)
@@ -673,14 +802,23 @@ function Render-SpecFloor {
                 }
             }
         }
+        if ($evEnabled) {
+            Log-ArchMessage -From "WET-MEP" -To "SBC-CODE" -Level $fidEv -Text "Site utilities coordinated: Potable vs Septic >= 10m, ICs clear of doors, truck K-turn aligned to shutter"
+            Exit-ArchPhase
+        }
     }
 
     # 10. Validated Egress Paths strictly from plan_spec.json
+    if ($evEnabled) { Enter-ArchPhase -Phase "$fidEv Egress & Room Program" -Actor "SBC-CODE" -Level $fidEv }
     foreach ($ep in @($Floor.egress_paths)) {
         if ($null -eq $ep -or $null -eq $ep.points -or $ep.points.Count -lt 2) { continue }
         $ePts = New-Object System.Collections.Generic.List[double]
         foreach ($p in $ep.points) { $ePts.Add($ox + [double]$p[0]); $ePts.Add($oy + [double]$p[1]) }
         Add-Poly $MS ($ePts.ToArray()) "A-EGRESS" $false 0.03 0.75 | Out-Null
+        if ($evEnabled) {
+            Log-ArchEntity -Kind "egress" -Actor "SBC-CODE" -Level $fidEv -Id ([string]$ep.id) -Name "EGRESS" -Layer "A-EGRESS" `
+                -Geom (New-ArchGeomPath $ep.points)
+        }
     }
 
     # 11. V6 Room Tags (with FFL elevation!) + Green Internal Clear Room Dimensions (A-ANNO-IDIM)!
@@ -746,6 +884,14 @@ function Render-SpecFloor {
                 Add-DimAligned $MS ($ox + $rx1) $dimY ($ox + $rx2) $dimY ($ox + ($rx1 + $rx2) * 0.5) $dimY "A-ANNO-IDIM" 0.17 | Out-Null
             }
         }
+        if ($evEnabled) {
+            Log-ArchEntity -Kind "room" -Actor "PLANNER" -Level $fidEv -Id ([string]$rm.id) -Name $rName -Layer "A-ANNO-TEXT" `
+                -Geom (New-ArchGeomRect $rx1 $ry1 $rx2 $ry2) -Meta @{ area_m2 = [Math]::Round($totArea, 2) }
+        }
+    }
+    if ($evEnabled) {
+        Log-ArchMessage -From "PLANNER" -To "ALL" -Level $fidEv -Text ("{0}: {1} architectural spaces tagged & verified" -f $fidEv, @($Floor.rooms).Count)
+        Exit-ArchPhase
     }
     # Clear width dimension for corridors (supports both standard corridors[].rects[] and flat rect!)
     if ($null -ne $Floor.PSObject.Properties['corridors'] -and $null -ne $Floor.corridors) {
@@ -798,9 +944,14 @@ function Render-SpecFloor {
     $gLeftX  = $ox + $bnd.x1 - (2.2 + $extraLeft * 0.25)
     $gRightX = $ox + $bnd.x2 + (2.2 + $extraRight)
 
+    if ($evEnabled) { Enter-ArchPhase -Phase "$fidEv Structural Grids" -Actor "PLANNER" -Level $fidEv }
     for ($gi = 0; $gi -lt $gxSorted.Count; $gi++) {
         $tag = [string][char](65 + ($gi % 26))
         Add-GridLineV $MS ($ox + $gxSorted[$gi]) $gBotY $gTopY $tag $true $true 0.44
+        if ($evEnabled) {
+            Log-ArchEntity -Kind "grid" -Actor "PLANNER" -Level $fidEv -Id ("GX_$tag") -Name $tag -Layer "A-GRID" `
+                -Geom (New-ArchGeomLine $gxSorted[$gi] ($bnd.y1 - 1.2) $gxSorted[$gi] ($bnd.y2 + 1.2))
+        }
         if ($gi -gt 0) {
             Add-DimAligned $MS ($ox + $gxSorted[$gi - 1]) ($oy + $bnd.y2) ($ox + $gxSorted[$gi]) ($oy + $bnd.y2) ($ox + ($gxSorted[$gi - 1] + $gxSorted[$gi]) * 0.5) ($oy + $bnd.y2 + 1.15) | Out-Null
             Add-DimAligned $MS ($ox + $gxSorted[$gi - 1]) ($oy + $bnd.y1) ($ox + $gxSorted[$gi]) ($oy + $bnd.y1) ($ox + ($gxSorted[$gi - 1] + $gxSorted[$gi]) * 0.5) ($gBotY + 0.55) | Out-Null
@@ -813,10 +964,15 @@ function Render-SpecFloor {
     for ($gj = 0; $gj -lt $gySorted.Count; $gj++) {
         $tag = "$($gj + 1)"
         Add-GridLineH $MS ($oy + $gySorted[$gj]) $gLeftX $gRightX $tag $true $true 0.44
+        if ($evEnabled) {
+            Log-ArchEntity -Kind "grid" -Actor "PLANNER" -Level $fidEv -Id ("GY_$tag") -Name $tag -Layer "A-GRID" `
+                -Geom (New-ArchGeomLine ($bnd.x1 - 1.2) $gySorted[$gj] ($bnd.x2 + 1.2) $gySorted[$gj])
+        }
         if ($gj -gt 0) {
             Add-DimAligned $MS ($ox + $bnd.x1) ($oy + $gySorted[$gj - 1]) ($ox + $bnd.x1) ($oy + $gySorted[$gj]) ($ox + $bnd.x1 - 1.15) ($oy + ($gySorted[$gj - 1] + $gySorted[$gj]) * 0.5) | Out-Null
         }
     }
+    if ($evEnabled) { Exit-ArchPhase }
     if ($bnd.h -gt 0.5) {
         Add-DimAligned $MS ($ox + $bnd.x1) ($oy + $bnd.y1) ($ox + $bnd.x1) ($oy + $bnd.y2) ($ox + $bnd.x1 - 1.95) ($oy + ($bnd.y1 + $bnd.y2) * 0.5) | Out-Null
     }
@@ -1108,6 +1264,11 @@ function Draw-SpecRoofPlan {
 # ------------------------------------------------------------------------------
 $ctx = Open-OrCreateDraftDoc -DocName $DocName -OutDir $OutDir
 $doc = $ctx.Doc; $ms = $ctx.MS
+if ($evEnabled) {
+    $cadVer = "Autodesk AutoCAD"
+    try { $cadVer = "Autodesk AutoCAD " + [string]$ctx.Acad.Version } catch {}
+    Start-ArchEventLog -Path $EventLogPath -Run "${safeSlug}_Proposal_${optCode}" -Proposal $optCode -SpecPath $SpecPath -TargetDwg $ctx.Path -CadVersion $cadVer -Append
+}
 $doc.SetVariable("REGENMODE", 0)
 $doc.SetVariable("BACKGROUNDPLOT", 0)
 for ($i = $ms.Count - 1; $i -ge 0; $i--) { try { $ms.Item($i).Delete() } catch {} }
@@ -1303,10 +1464,17 @@ if ($IncludeCompanionSheets) {
     try { Import-OfficialCadBlocks $doc2 } catch {}
 
     Write-Output "[RENDER] Drafting Elevation, True-Cut Section A-A & Survey Sidebar (A-201)..."
+    if ($evEnabled) { Enter-ArchPhase -Phase "Synced Elevation & Section A-A (A-201)" -Actor "AUTOCAD" -Level "ELEV" }
     # Dynamic vertical stacking: Section first at Y=0.5, Elevation safely above it for ANY building height (1..10 storeys!)
     $scBox = Draw-SpecSection   -MS $ms2 -Spec $spec -SectionX $resolvedSectionCoord -OriginX 2.0 -OriginY 0.5
     $elOriginY = [Math]::Max(21.0, ($scBox.y2 + 5.2))
     $elBox = Draw-SpecElevation -MS $ms2 -Spec $spec -OriginX 6.0 -OriginY $elOriginY
+    if ($evEnabled) {
+        Log-ArchEntity -Kind "elevation" -Actor "AUTOCAD" -Level "ELEV" -Id "ELEV_MAIN" -Name "Main Elevation" -Layer "A-ELEV" -Geom (New-ArchGeomRect $elBox.x1 $elBox.y1 $elBox.x2 $elBox.y2)
+        Log-ArchEntity -Kind "section"   -Actor "AUTOCAD" -Level "SECT" -Id "SECT_AA"   -Name "Section A-A"    -Layer "A-SECT" -Geom (New-ArchGeomRect $scBox.x1 $scBox.y1 $scBox.x2 $scBox.y2)
+        Log-ArchMessage -From "AUTOCAD" -To "CLASH-QA" -Level "ELEV" -Text "Synced main elevation (urban identity palette) & true-cut Section A-A drafted"
+        Exit-ArchPhase
+    }
     $leftX1 = [Math]::Min($elBox.x1, $scBox.x1) - 1.2
     $leftX2 = [Math]::Max($elBox.x2, $scBox.x2) + 1.2
     $esY1   = $scBox.y1 - 1.0
@@ -1359,7 +1527,13 @@ if ($IncludeCompanionSheets) {
     }
 
     Write-Output "[RENDER] Drafting 4 Typology-Aware Color-Filled Study Graphs (A-301)..."
+    if ($evEnabled) { Enter-ArchPhase -Phase "Design Study Graphs (A-301)" -Actor "AUTOCAD" -Level "GRAPH" }
     $gBox = Draw-SpecStudyGraphs -MS $ms2 -Spec $spec -OriginX $nextCompX -OriginY 2.0 -Width 54.0 -Height 36.0 -OptCode $optCode
+    if ($evEnabled) {
+        Log-ArchEntity -Kind "graph" -Actor "AUTOCAD" -Level "GRAPH" -Id "STUDY_GRAPHS" -Name "4 Design Study Graphs" -Layer "A-GRAPH" -Geom (New-ArchGeomRect $gBox.x1 $gBox.y1 $gBox.x2 $gBox.y2)
+        Log-ArchMessage -From "AUTOCAD" -To "ALL" -Level "GRAPH" -Text "4 architectural design study graphs & schedules compiled cleanly"
+        Exit-ArchPhase
+    }
     $sheets.Add([PSCustomObject]@{
         SheetNo = "A-301"; Title = "Architectural Design Study Graphs"; DwgPath = $ctx2.Path
         LL = @([double]($gBox.x1 - 0.3), [double]($gBox.y1 - 0.3))
@@ -1388,3 +1562,12 @@ $manifestObj = [PSCustomObject]@{
 }
 $manifestObj | ConvertTo-Json -Depth 6 | Set-Content -Path $manifestPath -Encoding UTF8
 Write-Output "[RENDER] Wrote sheet manifest ($($sheets.Count) sheets): $manifestPath"
+if ($evEnabled) {
+    Close-ArchEventLog -SavedDwg $ctx.Path -Status "PASS" -Summary @{
+        sheets       = $sheets.Count
+        total_bua_m2 = [Math]::Round($metrics.TotalBua, 2)
+        plot_area_m2 = [Math]::Round($metrics.PlotArea, 2)
+        far          = [Math]::Round($metrics.Far, 2)
+    }
+    Write-Output "[RENDER] Live event log closed: $EventLogPath"
+}

@@ -301,6 +301,24 @@ try {
     } else {
         Fail "Export-SheetPackage did not reject dirty filename"
     }
+
+    # Test v2.1.0 Live Event Log emission (Validate-ArchPlan.ps1 -EventLogPath -> valid build-events/1 JSONL)
+    $evOut = Join-Path $tmp "gate0_test.events.jsonl"
+    $exPass = Join-Path $root "examples/plan_spec.example.json"
+    $rEv = Invoke-Child $validator @("-SpecPath", $exPass, "-EventLogPath", $evOut, "-ProposalId", "A", "-RunName", "RegressionTest")
+    if ($rEv.Code -eq 0 -and (Test-Path $evOut)) {
+        $evRows = @(Get-Content -Path $evOut -Encoding UTF8 | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | ForEach-Object { $_ | ConvertFrom-Json })
+        $hasStart = (@($evRows | Where-Object { $_.action -eq "run_start" -and $_.schema -eq "build-events/1" }).Count -ge 1)
+        $hasChecks = (@($evRows | Where-Object { $_.action -eq "check_pass" }).Count -ge 14)
+        $hasEnd = (@($evRows | Where-Object { $_.action -eq "phase_end" -and $_.status -eq "PASS" }).Count -ge 1)
+        if ($hasStart -and $hasChecks -and $hasEnd) {
+            Pass ("Validate-ArchPlan -EventLogPath emits valid build-events/1 JSONL ({0} events)" -f $evRows.Count)
+        } else {
+            Fail ("Event log missing expected records (start=$hasStart, checks=$hasChecks, end=$hasEnd)")
+        }
+    } else {
+        Fail ("Validate-ArchPlan -EventLogPath failed (exit $($rEv.Code))")
+    }
 } finally {
     Remove-Item -Path $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }

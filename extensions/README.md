@@ -53,3 +53,12 @@ Auto-discovered and executed at runtime by `Validate-ArchPlan.ps1` (any `*.ps1` 
 | [CHK25_architectural_adjacency_and_circulation.ps1](./validators/CHK25_architectural_adjacency_and_circulation.ps1) | `CHK25_PASSTHROUGH_VIOLATION`, `CHK25_WC_OPENS_TO_PUBLIC`, `CHK25_OUTWARD_CORRIDOR_SWING` | Hard-blocks pass-through ("railroad") circulation through kitchens/bedrooms/WCs, blocks WCs opening directly into kitchens/dining/reception, and warns on outward room swings into corridors | Active (`v2.0.0`) |
 | [CHK26_opening_quality_and_alignment.ps1](./validators/CHK26_opening_quality_and_alignment.ps1) | `CHK26_FACADE_WINDOW_DRIFT` | Checks vertical facade window rhythm across stacked floors on the same exterior wall plane (warns on awkward `0.15–0.80 m` horizontal drift) | Active (`v2.0.0`) |
 | [_TEMPLATE_CHK15.ps1](./validators/_TEMPLATE_CHK15.ps1) | `CHK15+` | Drop-in template for custom geometric or code invariants (e.g., furniture aisles, hospital corridors, parking stalls) | Template |
+
+### 5. Event Log & Data-Driven Replay Engine (`extensions/replay/`)
+Opt-in via `-EventLogPath` on `Validate-ArchPlan.ps1` and `Render-ArchPlan.ps1`.
+
+| File | Description | Status |
+| :--- | :--- | :--- |
+| [README.md](./replay/README.md) | Event log schema (`build-events/1`) and 1080p replay CLI guide | Docs |
+| [event_log.ps1](./replay/event_log.ps1) | Zero-dependency PowerShell 5.1 streaming JSONL build event logger | Active (`v2.1.0`) |
+| [make_arch_film.py](./replay/make_arch_film.py) | Universal 1920x1080 @ 30fps editorial multi-agent replay & dual-proposal film renderer | Active (`v2.1.0`) |

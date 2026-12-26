@@ -16,6 +16,18 @@ if ($chk15Sorted.Count -ge 2) {
             if ($null -eq $chk15Sh.PSObject.Properties['stack_id'] -or [string]::IsNullOrWhiteSpace([string]$chk15Sh.stack_id)) { continue }
             for ($chk15j = $chk15i + 1; $chk15j -lt $chk15Sorted.Count; $chk15j++) {
                 $chk15Up = $chk15Sorted[$chk15j]
+                # If the upper floor has an explicit building envelope and does NOT extend over
+                # this lower-floor shaft (e.g., a detached single-storey rear warehouse or guard room),
+                # the wet stack vents directly out that lower wing's roof and is NOT discontinuous.
+                if ($null -ne $chk15Up.PSObject.Properties['allowed_envelope_rects'] -and $null -ne $chk15Up.allowed_envelope_rects -and @($chk15Up.allowed_envelope_rects).Count -gt 0) {
+                    $shRect = New-RectObj ([double]$chk15Sh.x1) ([double]$chk15Sh.y1) ([double]$chk15Sh.x2) ([double]$chk15Sh.y2)
+                    $overUpper = $false
+                    foreach ($ue in @($chk15Up.allowed_envelope_rects)) {
+                        $ueRect = New-RectObj ([double]$ue.x1) ([double]$ue.y1) ([double]$ue.x2) ([double]$ue.y2)
+                        if (Test-RectOverlap $shRect $ueRect 0.01) { $overUpper = $true; break }
+                    }
+                    if (-not $overUpper) { continue }
+                }
                 $chk15Found = $false
                 if ($null -ne $chk15Up.PSObject.Properties['shafts'] -and $null -ne $chk15Up.shafts) {
                     foreach ($chk15U in $chk15Up.shafts) {

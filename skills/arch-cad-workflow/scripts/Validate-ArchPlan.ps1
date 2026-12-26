@@ -6,10 +6,26 @@ param(
     [Parameter(Mandatory = $true)]
     [string]$SpecPath,
     [string]$ReportPath = "",
-    [string]$ExtensionsDir = ""
+    [string]$ExtensionsDir = "",
+    [string]$EventLogPath = "",
+    [string]$ProposalId = "",
+    [string]$RunName = ""
 )
 
 $ErrorActionPreference = "Stop"
+
+# Optional Live Event Log hook (extensions/replay/event_log.ps1)
+$evLoggerLoaded = $false
+if (-not [string]::IsNullOrWhiteSpace($EventLogPath) -and $PSScriptRoot) {
+    $evScript = Join-Path $PSScriptRoot "..\..\..\extensions\replay\event_log.ps1"
+    if (Test-Path $evScript) {
+        . $evScript
+        $rName = if (-not [string]::IsNullOrWhiteSpace($RunName)) { $RunName } else { [System.IO.Path]::GetFileNameWithoutExtension($SpecPath) }
+        Start-ArchEventLog -Path $EventLogPath -Run $rName -Proposal $ProposalId -SpecPath $SpecPath -Append
+        Enter-ArchPhase -Phase "Gate 0 - Mathematical Clash Validation" -Actor "CLASH-QA" -Level "ALL"
+        $evLoggerLoaded = $true
+    }
+}
 
 if (-not (Test-Path $SpecPath)) {
     Write-Error "Spec file not found: $SpecPath"
@@ -332,6 +348,55 @@ function Complete-Validation {
     }
     if ($ReportPath -ne "") {
         $summary | ConvertTo-Json -Depth 8 | Set-Content -Encoding UTF8 $ReportPath
+    }
+    if ($evLoggerLoaded) {
+        $coreGroups = @(
+            @{ id = "CHK01"; name = "Wall Openings & Bounds" },
+            @{ id = "CHK02"; name = "Door Approach & 0.45m ADA Latch" },
+            @{ id = "CHK03"; name = "Solid Wall Nibs (>= 0.10m)" },
+            @{ id = "CHK04"; name = "Column Flush & Zero Intrusion" },
+            @{ id = "CHK05"; name = "Column vs Swing/Fixture Clearance" },
+            @{ id = "CHK06"; name = "Door 90-deg Swing vs Walls" },
+            @{ id = "CHK07"; name = "Door vs Door Swing Separation" },
+            @{ id = "CHK08"; name = "Door Swing vs Fixtures/Stairs" },
+            @{ id = "CHK09"; name = "Sanitary Backing & Neufert Clearances" },
+            @{ id = "CHK10"; name = "ADA Turning Circle (Dia 1.50m)" },
+            @{ id = "CHK11"; name = "Corridor Width & Continuity" },
+            @{ id = "CHK12"; name = "Stair/Elevator/Ramp & Wall Thickness" },
+            @{ id = "CHK13"; name = "6-Point Door Probe & Room BFS" },
+            @{ id = "CHK14"; name = "Cross-Floor GF<->FF Stacking & Egress" }
+        )
+        foreach ($cg in $coreGroups) {
+            $grpErrs = @($errors | Where-Object { $_.check_id -like "$($cg.id)*" })
+            if ($grpErrs.Count -eq 0) {
+                Log-ArchCheck -CheckId $cg.id -Result "pass" -Actor "CLASH-QA" -Level "ALL" -Message ("{0}: 0 clashes" -f $cg.name)
+            } else {
+                foreach ($ge in $grpErrs) {
+                    Log-ArchCheck -CheckId $ge.check_id -Result "fail" -Actor "CLASH-QA" -Level $ge.floor -Entities $ge.entities -Message $ge.message
+                }
+            }
+        }
+        foreach ($efName in $loadedExtensions) {
+            $extPrefix = if ($efName -match '^(CHK\d+)') { $Matches[1] } else { [System.IO.Path]::GetFileNameWithoutExtension($efName) }
+            $extErrs = @($errors | Where-Object { $_.check_id -like "$extPrefix*" })
+            if ($extErrs.Count -eq 0) {
+                Log-ArchCheck -CheckId $extPrefix -Result "pass" -Actor "CLASH-QA" -Level "ALL" -Message ("{0}: 0 clashes" -f $efName)
+            } else {
+                foreach ($ee in $extErrs) {
+                    Log-ArchCheck -CheckId $ee.check_id -Result "fail" -Actor "CLASH-QA" -Level $ee.floor -Entities $ee.entities -Message $ee.message
+                }
+            }
+        }
+        foreach ($w in $warnings) {
+            Log-ArchCheck -CheckId $w.check_id -Result "warn" -Actor "CLASH-QA" -Level $w.floor -Entities $w.entities -Message $w.message
+        }
+        $totChecks = $coreGroups.Count + $loadedExtensions.Count
+        if ($errors.Count -eq 0) {
+            Log-ArchMessage -From "CLASH-QA" -To "ALL" -Tag "fix" -Text ("Gate 0 PASS: {0}/{0} invariants verified, 0 errors, {1} warnings" -f $totChecks, $warnings.Count)
+        } else {
+            Log-ArchMessage -From "CLASH-QA" -To "PLANNER" -Tag "clash" -Text ("Gate 0 BLOCKED: {0} geometric error(s) detected before drafting" -f $errors.Count)
+        }
+        Exit-ArchPhase -Status $status -Note ("ERRORS={0} WARNINGS={1} EXT={2}" -f $errors.Count, $warnings.Count, $loadedExtensions.Count)
     }
     Write-Output "======================================================================"
     Write-Output ("ARCH CLASH VALIDATION RESULT: {0} | ERRORS={1} | WARNINGS={2} | EXTENSIONS={3}" -f $status, $errors.Count, $warnings.Count, $loadedExtensions.Count)

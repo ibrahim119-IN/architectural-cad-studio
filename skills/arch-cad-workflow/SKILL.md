@@ -50,7 +50,10 @@ Relative to the plugin root (`../..` from this skill directory):
   - `extensions/codes/` — Regional/municipal building codes (includes `saudi-sbc-almadinah.md` + `_TEMPLATE.md`).
   - `extensions/templates/` — Building typology blueprints (includes `mixed-use-commercial-warehouse.md` + `_TEMPLATE.md`).
   - `extensions/blocks/` — Custom AutoCAD COM primitives & block packs (auto-loaded via `Get-ArchBlockExtensionPaths | ForEach-Object { . $_ }`).
-  - `extensions/validators/` — Custom Gate 0 geometric invariants `CHK15+.ps1` (auto-discovered by `Validate-ArchPlan.ps1`).
+  - `extensions/validators/` — Custom Gate 0 geometric invariants `CHK15+` (auto-discovered by `Validate-ArchPlan.ps1`, including `CHK27_custom_design_rules.ps1`).
+  - `extensions/design-rules.md` (+ `design-rules.template.md`) — Custom architect/office design rules layer (both prose preferences for agents and a machine-checked JSON block enforced by `CHK27`).
+  - `extensions/i18n/` — Arabic & bilingual localization dictionary (`ar.json`) powering native AutoCAD RTL TrueType `MText` (`en` | `ar` | `bilingual`).
+  - `extensions/schematic-intake/` — Stage 1.5 schema and guide for starting from an architect's hand sketch or rough `.dxf` schematic (`schematic_intent.json`).
 - **Companion Skills (`../../skills/`):**
   - `client-clean-delivery` — Stage 6 & 7 visual tile QA, version-tag sanitization, and lossless vector PDF packaging.
   - `evolve-cad-plugin` — Safe protocol for ANY AI to extend this plugin during live project work.
@@ -61,8 +64,9 @@ Relative to the plugin root (`../..` from this skill directory):
   - [32 Real Architectural, Code & AutoCAD COM/PowerShell Fixes](./references/lessons-learned.md)
   - [Standalone Model-Agnostic Prompt for External AI Platforms](./references/portable-prompt.md)
 - **Bundled Engine Scripts (`./scripts/`):**
-  - `Validate-ArchPlan.ps1` — Blocking Gate 0: 14 core invariants (`CHK01`–`CHK14`) + automatic discovery of `extensions/validators/CHK*.ps1` (`CHK15`–`CHK22+`).
-  - `Render-ArchPlan.ps1` — **Universal data-driven 6-page executive CAD engine**: runs Gate 0 and renders ANY `plan_spec.json` into a Master A1 Overview Board (`A-000` plans + Engineering Sidebar), zoomed floor plans (`A-101`, `A-102+`) with merged-wall solid poché, flush columns, doors/windows/Roshans, 3D-consistent closed-spine stairs, telescopic elevator, ADA ramps, wet zones, site utilities & truck K-turn paths, orthogonal egress paths, auto-sized room tags, green internal clear dims, 4-sided grids/dims, 3-zone Elevation + True-Cut Stepped Section + Survey Sidebar (`A-201`), 4 color-filled study graphs (`A-301`), full-page Schedules & 1:10 Construction Details (`A-401`), and `sheet_manifest.json`.
+  - `Validate-ArchPlan.ps1` — Blocking Gate 0: 14 core invariants (`CHK01`–`CHK14`) + automatic discovery of `extensions/validators/CHK*.ps1` (`CHK15`–`CHK27+`).
+  - `Import-SchematicDxf.ps1` — Zero-dependency Stage 1.5 ASCII `.dxf` schematic importer: auto-detects `$INSUNITS` (`mm`/`cm`/`m`), snaps lines/closed room polylines, matches Arabic/English room labels, and generates `schematic_intent.json` + `plan_spec.draft.json`.
+  - `Render-ArchPlan.ps1` — **Universal data-driven 6-page executive CAD engine** (supports `-Language en|ar|bilingual` via native RTL TrueType `MText`): runs Gate 0 and renders ANY `plan_spec.json` into a Master A1 Overview Board (`A-000` plans + Engineering Sidebar), zoomed floor plans (`A-101`, `A-102+`) with merged-wall solid poché, flush columns, doors/windows/Roshans, 3D-consistent closed-spine stairs, telescopic elevator, ADA ramps, wet zones, site utilities & truck K-turn paths, orthogonal egress paths, auto-sized room tags, green internal clear dims, 4-sided grids/dims, 3-zone Elevation + True-Cut Stepped Section + Survey Sidebar (`A-201`), 4 color-filled study graphs (`A-301`), full-page Schedules & 1:10 Construction Details (`A-401`), and `sheet_manifest.json`.
   - `Export-SheetPackage.ps1` — **Auto-framed PDF & 1:20 Visual Tile exporter**: auto-selects Portrait vs. Landscape per sheet (`Plot-WindowPdf`, verifying sheet fill ratio `>= 55%`), exports overlapping 1:20–1:30 audit tiles, runs Client-Clean filename sanitization, and merges via `merge_pdfs.mjs`.
   - `cad_helpers.ps1` — `IsQuiescent`-safe AutoCAD COM session opener, fast `0.4s` layer/style/dim setup, `Get-ArchBlockExtensionPaths`, `Plot-WindowPdf`, `Add-WrappedNotesColumn`, `Add-RuledScheduleTable`, `Add-SheetFrameAndTitleBlock`, `Get-SpecOpeningSchedule`.
   - `cad_walls_blocks.ps1` — Exact 2D coordinate-compression wall merger (`Emit-MergedWalls`, zero L/T seams) + DesignCenter CAD block importer.
@@ -76,11 +80,27 @@ Relative to the plugin root (`../..` from this skill directory):
 
 ## Mandatory 7-Stage Pipeline
 
-### Stage 1 — Legal Extraction, Extension Matching & Program Freeze (NO Furniture!)
-1. **Load Matching Extensions:** Inspect `../../extensions/codes/` and `../../extensions/templates/` for the project's country/municipality and building typology. If none match, proceed with base rules + web/code verification and plan to add the new pack via `evolve-cad-plugin`.
-2. **Extract Exact Legal Facts:** Pull plot area, edge lengths, setbacks, max upper overhang, neighbor zero-setback blind walls, WGS84 coordinates, True North azimuth, and street slope directly from the **Deed (`صك`)** and **Survey Report (`قرار مساحي`)**.
-3. **Clarify Operational Trade-Offs Early:** Identify design vehicle size, warehouse structure, core placement vs. sprinkler trade-offs, and parking policy. When code trade-offs create two strong architectural options (e.g., **Proposal A: Central Core unsprinklered** vs. **Proposal B: Side Core + NFPA 13**), design both cleanly side by side.
-4. **Freeze Movable Furniture** until the user approves the Pure Architectural Package.
+### Stage 1 — Legal Extraction, Custom Design Rules, Language & Program Freeze (NO Furniture!)
+1. **Load Matching Extensions & Custom `design-rules.md`:** Inspect `../../extensions/codes/` and `../../extensions/templates/` for the project's country/municipality and building typology. Also check for studio-wide `../../extensions/design-rules.md` and project-local `<project>/design-rules.md`. Always enforce the strict precedence hierarchy:
+   **Legal Deed & Survey > Life Safety / Fire / ADA Code > Project `design-rules.md` > Studio `extensions/design-rules.md` > Plugin Defaults.**
+2. **Confirm Drawing Language (`en` | `ar` | `bilingual`):** Set `project.language` in `plan_spec.json` (default `"en"`). When `"ar"` or `"bilingual"` is selected (or when the user requests Arabic sheets), populate optional `name_ar` on custom rooms and use `../../extensions/i18n/ar.json` + native AutoCAD RTL TrueType `MText` (`ARCH_AR` / `ARCH_AR_BOLD`).
+3. **Extract Exact Legal Facts:** Pull plot area, edge lengths, setbacks, max upper overhang, neighbor zero-setback blind walls, WGS84 coordinates, True North azimuth, and street slope directly from the **Deed (`صك`)** and **Survey Report (`قرار مساحي`)**.
+4. **Clarify Operational Trade-Offs Early:** Identify design vehicle size, warehouse structure, core placement vs. sprinkler trade-offs, and parking policy. When code trade-offs create two strong architectural options (e.g., **Proposal A: Central Core unsprinklered** vs. **Proposal B: Side Core + NFPA 13**), design both cleanly side by side.
+5. **Freeze Movable Furniture** until the user approves the Pure Architectural Package.
+
+### Stage 1.5 (Optional) — Manual Schematic Plan / Hand-Sketch Intake
+Whenever the architect starts from a **hand-drawn sketch (`PNG`/`JPG`/`PDF`)** or a **rough CAD schematic (`.dxf`)**, run Stage 1.5 before Stage 2 so the AI refines the architect's concept instead of replacing it from scratch (see `../../extensions/schematic-intake/README.md`):
+- **Path A — Hand-Drawn Image / PDF Sketch:** Inspect the sketch image visually, extract plot orientation, street side, entry, stair/elevator core position, room zoning (`locked_zones` vs `flexible_zones`), and special notes into `<project>/schematic_intent.json`. Present the extracted zone summary back to the architect and get confirmation before entering Stage 2.
+- **Path B — Rough ASCII `.dxf` Schematic:** Run the deterministic zero-dependency importer:
+  ```powershell
+  powershell.exe -NoProfile -ExecutionPolicy Bypass `
+    -File "<plugin_root>\skills\arch-cad-workflow\scripts\Import-SchematicDxf.ps1" `
+    -DxfPath "<project>\sketch.dxf" `
+    -OutDir "<project>" `
+    -Language "bilingual"
+  ```
+  This generates `<project>/schematic_intent.json` and `<project>/plan_spec.draft.json`.
+- **Override Contract:** Preserve every `locked_zones` placement from `schematic_intent.json` unless it violates a Legal Deed setback or Life Safety / Fire / ADA code rule — in which case flag the exact conflict and propose the smallest adjustment that keeps the architect's concept intact.
 
 ### Stage 2 — Parallel Multi-Agent Specialist Engineering (4 Concurrent Specialists)
 Run the **4 specialists** (`arch-planner`, `sbc-code-auditor`, `wetzone-circulation-specialist`, `clash-qa-auditor`) — in parallel with your platform's subagent feature if it has one, otherwise as 4 strict sequential passes (see the Platform Contract above and [references/subagents.md](./references/subagents.md)):
@@ -113,8 +133,10 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass `
   -File "<plugin_root>\skills\arch-cad-workflow\scripts\Render-ArchPlan.ps1" `
   -SpecPath "<project>\plan_spec.json" `
   -OutDir "<project>" `
+  -Language "en" `
   -IncludeCompanionSheets
 ```
+*(Set `-Language "ar"` or `-Language "bilingual"`, or set `project.language` inside `plan_spec.json`, for Arabic / Bilingual RTL CAD output.)*
 1. Never touch the user's open personal drawings; `Open-OrCreateDraftDoc` verifies `IsQuiescent` and refuses to overwrite a same-named drawing from another folder (review all pitfalls in [references/lessons-learned.md](./references/lessons-learned.md)).
 2. If you customize a sheet on top of the engine, ALWAYS reuse `Emit-MergedWalls` (solid dark wall poché + `0.40 mm` outline), `Add-ArchDoorH/V`, `Add-RoshanBay`, `Draw-SpecElevation`, `Draw-SpecSection` (real stepped stair flights + footings, never an empty stair box), `Draw-SpecStudyGraphs` (framed, overflow-proof), `Add-WrappedNotesColumn` (Top-Left attachment `1`), `Add-RuledScheduleTable`, and `Plot-WindowPdf` (auto Portrait/Landscape so every sheet fills `75–90%` of the page).
 3. Draw egress paths **exclusively** from validated `floors[].egress_paths` — NEVER draw ad-hoc diagonal lines that cut across walls. Pass `0 0.6` (`Width=0, LtScale=0.6`) to `Add-Rect` for dashed hairline elements.

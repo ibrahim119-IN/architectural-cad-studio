@@ -52,6 +52,7 @@ Auto-discovered and executed at runtime by `Validate-ArchPlan.ps1` (any `*.ps1` 
 | [CHK24_daylight_and_blind_walls.ps1](./validators/CHK24_daylight_and_blind_walls.ps1) | `CHK24_WINDOW_ON_BLIND_BOUNDARY`, `CHK24_HABITABLE_NO_DAYLIGHT`, `CHK24_LOW_WFR` | Hard-blocks exterior windows on zero-setback neighbor walls, hard-blocks windowless residential habitable rooms, and checks Window-to-Floor Ratio (`>= 8%`) | Active (`v2.0.0`) |
 | [CHK25_architectural_adjacency_and_circulation.ps1](./validators/CHK25_architectural_adjacency_and_circulation.ps1) | `CHK25_PASSTHROUGH_VIOLATION`, `CHK25_WC_OPENS_TO_PUBLIC`, `CHK25_OUTWARD_CORRIDOR_SWING` | Hard-blocks pass-through ("railroad") circulation through kitchens/bedrooms/WCs, blocks WCs opening directly into kitchens/dining/reception, and warns on outward room swings into corridors | Active (`v2.0.0`) |
 | [CHK26_opening_quality_and_alignment.ps1](./validators/CHK26_opening_quality_and_alignment.ps1) | `CHK26_FACADE_WINDOW_DRIFT` | Checks vertical facade window rhythm across stacked floors on the same exterior wall plane (warns on awkward `0.15–0.80 m` horizontal drift) | Active (`v2.0.0`) |
+| [CHK27_custom_design_rules.ps1](./validators/CHK27_custom_design_rules.ps1) | `CHK27_CUSTOM_*` | Enforces architect-defined custom rules (`min_corridor_width_m`, `min_room_widths_m`, `min_room_areas_m2`, `max_room_aspect_ratio`, `forbid_direct_door_between`, `required_rooms`) from `plan_spec.json`, `<project>/design-rules.md`, or `extensions/design-rules.md` | Active (`v2.2.0`) |
 | [_TEMPLATE_CHK15.ps1](./validators/_TEMPLATE_CHK15.ps1) | `CHK15+` | Drop-in template for custom geometric or code invariants (e.g., furniture aisles, hospital corridors, parking stalls) | Template |
 
 ### 5. Event Log & Data-Driven Replay Engine (`extensions/replay/`)
@@ -62,3 +63,28 @@ Opt-in via `-EventLogPath` on `Validate-ArchPlan.ps1` and `Render-ArchPlan.ps1`.
 | [README.md](./replay/README.md) | Event log schema (`build-events/1`) and 1080p replay CLI guide | Docs |
 | [event_log.ps1](./replay/event_log.ps1) | Zero-dependency PowerShell 5.1 streaming JSONL build event logger | Active (`v2.1.0`) |
 | [make_arch_film.py](./replay/make_arch_film.py) | Universal 1920x1080 @ 30fps editorial multi-agent replay & dual-proposal film renderer | Active (`v2.1.0`) |
+
+### 6. Custom Architect Design Rules (`extensions/design-rules.md`)
+Write your office or project-specific spatial preferences in plain Markdown + an optional fenced JSON block auto-enforced by `CHK27_custom_design_rules.ps1`.
+
+| File | Description | Status |
+| :--- | :--- | :--- |
+| [design-rules.md](./design-rules.md) | Studio-wide custom design rules layer (opt-in JSON block disabled by default for zero false positives) | Active (`v2.2.0`) |
+| [design-rules.template.md](./design-rules.template.md) | Bilingual starter template with Saudi Luxury Villa & Commercial Office rule presets | Template (`v2.2.0`) |
+
+### 7. Localization & Arabic RTL Dictionary (`extensions/i18n/`)
+Enables native Arabic (`ar`) and Bilingual (`bilingual`) room names, schedule headers, sheet titles, and title blocks using TrueType RTL `MText` (`ARCH_AR` / `ARCH_AR_BOLD`).
+
+| File | Description | Status |
+| :--- | :--- | :--- |
+| [ar.json](./i18n/ar.json) | Arabic architectural dictionary (UI/titleblock/schedule strings + 70+ room translations) | Active (`v2.2.0`) |
+| [README.md](./i18n/README.md) | Guide for switching `-Language en|ar|bilingual` and adding custom languages | Docs (`v2.2.0`) |
+
+### 8. Manual Schematic & Hand-Sketch Intake (`extensions/schematic-intake/`)
+Stage 1.5 contract for starting from an architect's hand-drawn sketch (`PNG`/`JPG`/`PDF`) or rough `.dxf` schematic (`Import-SchematicDxf.ps1`).
+
+| File | Description | Status |
+| :--- | :--- | :--- |
+| [README.md](./schematic-intake/README.md) | Stage 1.5 workflow (Path A visual sketch extraction + Path B deterministic `.dxf` import) | Docs (`v2.2.0`) |
+| [schematic_intent.schema.json](./schematic-intake/schematic_intent.schema.json) | JSON Schema for `schematic-intent/1` (`locked_zones` vs `flexible_zones`) | Active (`v2.2.0`) |
+| [schematic_intent.example.json](./schematic-intake/schematic_intent.example.json) | Example confirmed villa schematic intent with Arabic/English zones | Example (`v2.2.0`) |

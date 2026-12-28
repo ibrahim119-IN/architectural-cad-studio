@@ -11,7 +11,7 @@ alwaysApply: false
 # Architectural CAD Studio (Cursor Adapter)
 
 When working on architectural design, floor plans, elevations, sections, CAD drafting, or permit packages:
-1. Read `skills/arch-cad-workflow/SKILL.md` and check `extensions/codes/` + `extensions/templates/` for matching regional codes and typologies.
+1. Read `skills/arch-cad-workflow/SKILL.md`, check `extensions/codes/`, `extensions/templates/`, and custom `extensions/design-rules.md` / `<project>/design-rules.md`, and run Stage 1.5 (`schematic_intent.json` / `Import-SchematicDxf.ps1`) if the user supplies a manual sketch or `.dxf` schematic. Support `en`, `ar`, and `bilingual` drawing output.
 2. Execute the 4 specialist engineering perspectives (`agents/arch-planner.md`, `agents/sbc-code-auditor.md`, `agents/wetzone-circulation-specialist.md`, `agents/clash-qa-auditor.md`) before drafting.
 3. Encode ALL geometry in ONE `plan_spec.json` (field reference: `skills/arch-cad-workflow/references/plan-spec-schema.md`, examples in `examples/`) and pass blocking Gate 0 (`skills/arch-cad-workflow/scripts/Validate-ArchPlan.ps1` -> exit code 0, `PASS | ERRORS=0`) before sending anything to AutoCAD. Never report a result you did not see.
 4. Follow `skills/client-clean-delivery/SKILL.md` for 1:20 visual tile QA, zero internal version labels, and lossless vector PDF export.

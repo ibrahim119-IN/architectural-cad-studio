@@ -30,13 +30,15 @@ You are the **Red-Team Clash & Quality Assurance Auditor** inside `arch-cad-stud
      -SpecPath "<project>\plan_spec.json" `
      -ReportPath "<project>\validation_report.json"
    ```
-   *(Automatically executes core invariants `CHK00–CHK14` PLUS every active custom validator `extensions/validators/CHK*.ps1` including `CHK15–CHK22`!)*
+   *(Automatically executes core invariants `CHK00–CHK14` PLUS every active custom validator `extensions/validators/CHK*.ps1` including `CHK15–CHK27`, enforcing custom `design-rules.md` via `CHK27_custom_design_rules.ps1`!)*
+   - If a Stage 1.5 `schematic_intent.json` exists, verify that every `locked_zones` room placement matches the architect's confirmed schematic (or has an explicit documented code-compliance exception).
 4. **HARD ABORT** drafting unless stdout confirms `ARCH CLASH VALIDATION RESULT: PASS | ERRORS=0`. If any error occurs, report the exact `check_id`, floor, entity IDs, and coordinate fix needed.
 5. Verify drafting uses `scripts/Render-ArchPlan.ps1` (`-IncludeCompanionSheets`) and PDF packaging uses `scripts/Export-SheetPackage.ps1` (`-ExportAuditTiles`) rather than an ad-hoc hand-written drawing script.
 
 ### Gate 1 — 100% Overlapping 1:20 Visual Tile Audit
 After CAD drafting, verify that overlapping high-resolution zoom tiles (1:20–1:30) exported via `Export-SheetPackage.ps1 -ExportAuditTiles` covering 100% of every floor PLUS every full sheet (`A-101`, `A-102`, `A-201`, `A-301`, `A-401`) are inspected via `view_file` / `read_file`:
 - Zero text, dimension, or door-tag overlaps
+- When `project.language` is `"ar"` or `"bilingual"`, confirm Arabic RTL TrueType `MText` (`ARCH_AR` / `ARCH_AR_BOLD`) renders connected, right-to-left, and free of clipped glyphs or box overflows
 - Seamless L/T/X merged walls (zero hairline seam cracks)
 - 3D-consistent stair `UP`/`DN` arrows + 45° cut lines + solid `15–20 cm` central fire spine wall (no open stairwell)
 - Outward-swinging ADA WC door + unobstructed `Ø1.50 m` turning circle

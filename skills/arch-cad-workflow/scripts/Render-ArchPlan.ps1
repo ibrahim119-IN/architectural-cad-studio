@@ -21,6 +21,7 @@ param(
     [string]$DocName = "",
     [string]$CompanionDocName = "",
     [string]$EventLogPath = "",
+    [string]$Language = "",
     [double]$SectionX = -9999.0,
     [double]$SectionY = -9999.0,
     [switch]$SkipGate0,
@@ -94,6 +95,8 @@ if ([string]::IsNullOrWhiteSpace($CompanionDocName)) { $CompanionDocName = "${sa
 . (Join-Path $PSScriptRoot "cad_elev_sect.ps1")
 . (Join-Path $PSScriptRoot "cad_graphs.ps1")
 Get-ArchBlockExtensionPaths | ForEach-Object { . $_ }
+$activeLang = Initialize-ArchI18n -Spec $spec -LanguageOverride $Language
+if ($activeLang -ne "en") { Write-Output "[RENDER] Language mode: $activeLang (Arabic RTL TrueType MText enabled)" }
 
 $siteObj = if ($null -ne $spec.PSObject.Properties['site'] -and $null -ne $spec.site) { $spec.site } elseif ($null -ne $spec.PSObject.Properties['_site'] -and $null -ne $spec._site) { $spec._site } else { $null }
 $streetSide = Get-SpecStreetSide -Spec $spec
@@ -865,19 +868,27 @@ function Render-SpecFloor {
         if ($ly -gt ($ry2 - $topClear)) { $ly = $ry2 - $topClear }
         if ($ly -lt ($ry1 + $botClear)) { $ly = $ry1 + $botClear }
 
+        $dispRoomName = Format-ArchRoomDisplayName -Room $rm
+        $dispAreaLine = Format-ArchAreaLine -Area $totArea -Ffl $ffl
+        if ($script:ArchLang -eq "bilingual" -and $dispRoomName -match '\\P') {
+            $nameH = [Math]::Max(0.10, $nameH * 0.84)
+            $areaH = [Math]::Max(0.09, $areaH * 0.86)
+            $gapY  = [Math]::Max(0.08, $nameH * 0.58)
+        }
         if ($rName -match "WAREHOUSE") {
             $whClearH = if ($null -ne $SiteObj -and $null -ne $SiteObj.PSObject.Properties['levels'] -and $null -ne $SiteObj.levels.PSObject.Properties['wh_clear']) { [double]$SiteObj.levels.wh_clear } else { 6.00 }
-            Add-RoomTag $MS ($ox + $lx) ($oy + $ly) ("MAIN WAREHOUSE HALL (CLEAR H = {0:N2}m)" -f $whClearH) ("{0:N1} m2 NET | +{1:N2} FFL | CLEAR SPAN STEEL" -f $totArea, $ffl) ([Math]::Min(12.0, $rw - 1.0)) 0.34 0.21
+            $whTitle = if ($script:ArchLang -eq "en") { ("MAIN WAREHOUSE HALL (CLEAR H = {0:N2}m)" -f $whClearH) } else { ("{0} (H={1:N2}m)" -f $dispRoomName, $whClearH) }
+            $whSub   = if ($script:ArchLang -eq "en") { ("{0:N1} m2 NET | +{1:N2} FFL | CLEAR SPAN STEEL" -f $totArea, $ffl) } else { $dispAreaLine }
+            Add-RoomTag $MS ($ox + $lx) ($oy + $ly) $whTitle $whSub ([Math]::Min(12.0, $rw - 1.0)) 0.34 0.21
             # Internal clear width & depth dimensions inside warehouse!
             Add-DimAligned $MS ($ox + $rx1) ($oy + $ry2 - 0.65) ($ox + $rx2) ($oy + $ry2 - 0.65) ($ox + ($rx1 + $rx2) * 0.5) ($oy + $ry2 - 0.65) "A-ANNO-IDIM" 0.22 | Out-Null
             Add-DimAligned $MS ($ox + $rx2 - 0.65) ($oy + $ry1) ($ox + $rx2 - 0.65) ($oy + $ry2) ($ox + $rx2 - 0.65) ($oy + ($ry1 + $ry2) * 0.5) "A-ANNO-IDIM" 0.22 | Out-Null
         } elseif ($totArea -le 3.5 -and $rName -match "WC") {
             $wcH = [Math]::Max(0.10, [Math]::Min(0.13, $availW / ([Math]::Max($maxWordLen, 4) * 0.88)))
-            Add-Label $MS ($ox + $lx) ($oy + $ly) $rName $wcH $availW "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+            Add-Label $MS ($ox + $lx) ($oy + $ly) $dispRoomName $wcH $availW "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
         } else {
-            $fflFmt = if ($ffl -ge 0.0) { ("+{0:N2}" -f $ffl) } else { ("{0:N2}" -f $ffl) }
-            Add-Label $MS ($ox + $lx) ($oy + $ly + $gapY) $rName $nameH $availW "A-ANNO-TEXT" "ARCH_BOLD" 8 | Out-Null
-            Add-Label $MS ($ox + $lx) ($oy + $ly - $gapY) ("{0:N1} m2 | $fflFmt" -f $totArea) $areaH $availW "A-AREA-IDEN" "ARCH_EN" 2 | Out-Null
+            Add-Label $MS ($ox + $lx) ($oy + $ly + $gapY) $dispRoomName $nameH $availW "A-ANNO-TEXT" "ARCH_BOLD" 8 | Out-Null
+            Add-Label $MS ($ox + $lx) ($oy + $ly - $gapY) $dispAreaLine $areaH $availW "A-AREA-IDEN" "ARCH_EN" 2 | Out-Null
             # Green internal clear-width dimension inside major habitable/retail rooms!
             if ($rw -ge 2.8 -and $rh -ge 3.0) {
                 $dimY = $oy + $ry1 + 0.55
@@ -1002,9 +1013,13 @@ function Render-SpecFloor {
     $typMult = if ($null -ne $Floor.PSObject.Properties['typical_count'] -and [int]$Floor.typical_count -gt 1) { [int]$Floor.typical_count } else { 1 }
     $typBadge = if ($typMult -gt 1) { " (x$typMult REPEATED)" } else { "" }
     $isBaseFl = (($null -ne $Floor.PSObject.Properties['is_basement'] -and [bool]$Floor.is_basement) -or $ffl -lt -0.1)
-    $planHdr = if ($IsGround) { ("{0:D2}. SITE & GROUND FLOOR PLAN (PROPOSAL {1} - 1:100)" -f $PlanNum, $optCode) }
-               elseif ($isBaseFl) { ("{0:D2}. BASEMENT PLAN ($($fid.ToUpper())) (PROPOSAL {1} - 1:100)" -f $PlanNum, $optCode) }
-               else           { ("{0:D2}. {1} FLOOR PLAN$typBadge (PROPOSAL {2} - 1:100)" -f $PlanNum, $fid.ToUpper(), $optCode) }
+    $planHdrEn = if ($IsGround) { ("{0:D2}. SITE & GROUND FLOOR PLAN (PROPOSAL {1} - 1:100)" -f $PlanNum, $optCode) }
+                 elseif ($isBaseFl) { ("{0:D2}. BASEMENT PLAN ($($fid.ToUpper())) (PROPOSAL {1} - 1:100)" -f $PlanNum, $optCode) }
+                 else           { ("{0:D2}. {1} FLOOR PLAN$typBadge (PROPOSAL {2} - 1:100)" -f $PlanNum, $fid.ToUpper(), $optCode) }
+    $planHdr = if ($IsGround) { Get-ArchText "site_and_gf_plan" $planHdrEn }
+               elseif ($isBaseFl) { Get-ArchText "basement_plan" $planHdrEn }
+               elseif ($fid -match '^FF$|^F1$|^FIRST') { Get-ArchText "first_floor_plan" $planHdrEn }
+               else { Get-ArchText "upper_floor_plan" $planHdrEn }
     $nPk = if ($null -ne $SiteObj -and $null -ne $SiteObj.PSObject.Properties['parking']) { @($SiteObj.parking).Count } else { 0 }
     $fmCur = @($Metrics.Floors | Where-Object { $_.FloorId -eq $fid } | Select-Object -First 1)
     $curBua = if ($fmCur.Count -gt 0) { [double]$fmCur[0].BuiltArea } else { 0.0 }
@@ -1025,10 +1040,14 @@ function Render-SpecFloor {
         }
     }
     $boxW = [Math]::Max(10.0, ($gRightX - $gLeftX) + 1.0)
-    $hdrH = [Math]::Max(0.22, [Math]::Min(0.46, $boxW / ([Math]::Max(20, $planHdr.Length) * 0.86)))
+    $hdrMaxLen = 20
+    foreach ($seg in ($planHdr -split '\\P')) { if ($seg.Length -gt $hdrMaxLen) { $hdrMaxLen = $seg.Length } }
+    $hdrIsMulti = ($planHdr -match '\\P')
+    $hdrH = [Math]::Max(0.22, [Math]::Min($(if ($hdrIsMulti) { 0.40 } else { 0.46 }), $boxW / ($hdrMaxLen * 0.86)))
     $subH = [Math]::Max(0.12, [Math]::Min(0.22, $boxW / ([Math]::Max(30, $planSub.Length) * 0.72)))
     $hdrBaseY = $gTopY + 1.45 + $secPadV
-    Add-Label $MS ($ox + ($bnd.x1 + $bnd.x2) * 0.5) ($hdrBaseY + 0.85) $planHdr $hdrH $boxW "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+    $hdrCenterY = if ($hdrIsMulti) { $hdrBaseY + 1.25 } else { $hdrBaseY + 0.85 }
+    Add-Label $MS ($ox + ($bnd.x1 + $bnd.x2) * 0.5) $hdrCenterY $planHdr $hdrH $boxW "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
     Add-Label $MS ($ox + ($bnd.x1 + $bnd.x2) * 0.5) ($hdrBaseY + 0.10) $planSub $subH $boxW "A-AREA-IDEN" "ARCH_EN" 5 | Out-Null
 
     return [PSCustomObject]@{
@@ -1036,7 +1055,7 @@ function Render-SpecFloor {
         x1 = $gLeftX - [Math]::Max((1.0 + $extraLeftLbl), (0.6 + $secPadH))
         y1 = $gBotY - [Math]::Max(1.85, (1.15 + $secPadV))
         x2 = $gRightX + [Math]::Max((1.0 + $extraRightLbl), (0.6 + $secPadH))
-        y2 = $hdrBaseY + 1.65
+        y2 = $hdrCenterY + $(if ($hdrIsMulti) { 1.15 } else { 0.80 })
     }
 }
 
@@ -1393,11 +1412,15 @@ $col2X = $schX1 + $colW + $colGap
 
 $dRows = @($sched.Doors | ForEach-Object { ,@($_.Tag, $_.Qty, ("{0:N2} x {1:N2}" -f $_.Width, $_.Height), (($_.Floors) -join "/"), $_.Desc) })
 if ($dRows.Count -eq 0) { $dRows = @(,@("-", "0", "-", "-", "No doors defined")) }
-$t1 = Add-RuledScheduleTable $ms $schX1 $schTopY $colW "DOOR SCHEDULE (AUTO-SYNCED TO PLAN)" @("TAG","QTY","W x H (m)","FLR","TYPE / HARDWARE") @(1.2, 0.9, 2.2, 1.3, 5.4) $dRows 0.72 0.90 1.05 0.22
+$doorSchedTitle = Get-ArchText "door_schedule" "DOOR SCHEDULE (AUTO-SYNCED TO PLAN)"
+$doorHeaders = if ($script:ArchLang -eq "ar") { @((Get-ArchText "col_tag" "TAG"), (Get-ArchText "col_qty" "QTY"), "العرض × الارتفاع", "الدور", (Get-ArchText "col_desc" "TYPE / HARDWARE")) } else { @("TAG","QTY","W x H (m)","FLR","TYPE / HARDWARE") }
+$t1 = Add-RuledScheduleTable $ms $schX1 $schTopY $colW $doorSchedTitle $doorHeaders @(1.2, 0.9, 2.2, 1.3, 5.4) $dRows 0.72 0.90 1.05 0.22
 
 $wRows = @($sched.Windows | ForEach-Object { ,@($_.Tag, $_.Qty, ("{0:N2} x {1:N2}" -f $_.Width, $_.Height), ("{0:N2}" -f $_.Sill), $_.Desc) })
 if ($wRows.Count -eq 0) { $wRows = @(,@("-", "0", "-", "-", "No windows or shutters defined")) }
-$t2 = Add-RuledScheduleTable $ms $schX1 ($t1.y1 - 1.2) $colW "WINDOW & ROLLING SHUTTER SCHEDULE" @("TAG","QTY","W x H (m)","SILL","SPECIFICATION") @(1.2, 0.9, 2.2, 1.1, 5.6) $wRows 0.72 0.90 1.05 0.22
+$winSchedTitle = Get-ArchText "window_schedule" "WINDOW & ROLLING SHUTTER SCHEDULE"
+$winHeaders = if ($script:ArchLang -eq "ar") { @((Get-ArchText "col_tag" "TAG"), (Get-ArchText "col_qty" "QTY"), "العرض × الارتفاع", (Get-ArchText "col_sill" "SILL"), (Get-ArchText "col_desc" "SPECIFICATION")) } else { @("TAG","QTY","W x H (m)","SILL","SPECIFICATION") }
+$t2 = Add-RuledScheduleTable $ms $schX1 ($t1.y1 - 1.2) $colW $winSchedTitle $winHeaders @(1.2, 0.9, 2.2, 1.1, 5.6) $wRows 0.72 0.90 1.05 0.22
 
 $areaRows = New-Object System.Collections.ArrayList
 $null = $areaRows.Add(@("Site Plot Area", ("{0:N2}" -f $metrics.PlotArea), "100.0%", "Per Survey Bounds"))
@@ -1418,7 +1441,9 @@ if ($null -ne $siteObj -and $null -ne $siteObj.PSObject.Properties['parking'] -a
     $nAdaPk = @($siteObj.parking | Where-Object { ($null -ne $_.PSObject.Properties['ada'] -and $_.ada) -or ($null -ne $_.PSObject.Properties['is_ada'] -and $_.is_ada) }).Count
     $null = $areaRows.Add(@("Provided On-Site Parking", "$nPk Cars", "$nAdaPk ADA", "Per Site Layout"))
 }
-$t3 = Add-RuledScheduleTable $ms $col2X $schTopY $colW "ZONING & BUILT-UP AREA SCHEDULE" @("COMPONENT","AREA (m2)","% / FAR","NOTES") @(4.6, 1.8, 1.7, 3.2) ($areaRows.ToArray()) 0.76 0.90 1.05 0.22
+$areaSchedTitle = Get-ArchText "area_summary" "ZONING & BUILT-UP AREA SCHEDULE"
+$areaHeaders = if ($script:ArchLang -eq "ar") { @("البند", "المساحة (م²)", "النسبة", "ملاحظات") } else { @("COMPONENT","AREA (m2)","% / FAR","NOTES") }
+$t3 = Add-RuledScheduleTable $ms $col2X $schTopY $colW $areaSchedTitle $areaHeaders @(4.6, 1.8, 1.7, 3.2) ($areaRows.ToArray()) 0.76 0.90 1.05 0.22
 
 $rightCurY = $t3.y1 - 1.2
 if ($null -ne $siteObj -and $null -ne $siteObj.PSObject.Properties['tanks'] -and @($siteObj.tanks).Count -gt 0) {
@@ -1439,10 +1464,17 @@ $detBotY = $rightCurY - 12.2
 Draw-V4ConstructionDetails $ms $col2X ($col2X + $colW) $detBotY $rightCurY
 
 $schBotY = [Math]::Min($t2.y1, $detBotY)
+$schSheetTitle = Get-ArchText "schedules_and_details" "SCHEDULES, AREA SUMMARY & CONSTRUCTION DETAILS"
+$projTitleLocalized = $projName
+if ($null -ne $spec.project -and $null -ne $spec.project.PSObject.Properties['name_ar'] -and -not [string]::IsNullOrWhiteSpace([string]$spec.project.name_ar)) {
+    $nameAr = ([string]$spec.project.name_ar).Trim()
+    if ($activeLang -eq "ar") { $projTitleLocalized = $nameAr }
+    elseif ($activeLang -eq "bilingual") { $projTitleLocalized = "$nameAr\P$projName" }
+}
 $schFrame = Add-SheetFrameAndTitleBlock -MS $ms `
     -x1 ($schX1 - 1.0) -y1 ($schBotY - 4.2) -x2 ($col2X + $colW + 1.0) -y2 ($schTopY + 1.2) `
-    -ProjectTitle $projName -Subtitle ("PROPOSAL $optCode — SCHEDULES & DETAILS") `
-    -SheetTitle "SCHEDULES, AREA SUMMARY & CONSTRUCTION DETAILS" -SheetNo "A-401" -ScaleText "N.T.S. / 1:10"
+    -ProjectTitle $projTitleLocalized -Subtitle ("PROPOSAL $optCode — SCHEDULES & DETAILS") `
+    -SheetTitle $schSheetTitle -SheetNo "A-401" -ScaleText "N.T.S. / 1:10"
 
 $doc.SetVariable("REGENMODE", 1)
 Invoke-Retry { $doc.Regen(1) } | Out-Null

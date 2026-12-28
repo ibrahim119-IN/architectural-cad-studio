@@ -1,0 +1,47 @@
+{
+  "schema_version": "schematic-intent/1",
+  "source_type": "hand_sketch_image",
+  "source_file": "villa_concept_sketch.jpg",
+  "language": "bilingual",
+  "architect_override_policy": "preserve_unless_code_violation",
+  "confirmed_by_architect": false,
+  "plot_summary": {
+    "width_m": 20.0,
+    "depth_m": 25.0,
+    "street_side": "S",
+    "north_note": "Main 20m street on South edge; neighbors on East, West, North"
+  },
+  "locked_zones": [
+    {
+      "id": "GF_MAJLIS",
+      "floor": "GF",
+      "name": "MEN MAJLIS",
+      "name_ar": "مجلس رجال",
+      "position_note": "Front South-West corner with dedicated guest entrance and isolated wash/WC",
+      "adjacencies": ["GUEST WASH", "GUEST WC", "DINING"],
+      "separation_from": ["FAMILY LIVING", "KITCHEN"]
+    },
+    {
+      "id": "GF_CORE",
+      "floor": "GF",
+      "name": "STAIR & ELEVATOR CORE",
+      "name_ar": "الدرج والمصعد",
+      "position_note": "Central-East spine linking GF family hall to FF bedrooms"
+    },
+    {
+      "id": "GF_LIVING",
+      "floor": "GF",
+      "name": "FAMILY LIVING",
+      "name_ar": "صالة عائلية",
+      "position_note": "Rear North zone opening onto private garden courtyard"
+    }
+  ],
+  "flexible_zones": [
+    { "floor": "GF", "name": "DIRTY KITCHEN & MAID", "notes": "Tuck along West service setback with side door" },
+    { "floor": "FF", "name": "4 BEDROOMS", "notes": "Distribute cleanly off straight corridor around locked central core" }
+  ],
+  "circulation_notes": [
+    "Separate guest entry on South-West and family entry on South-East",
+    "Driveway & 2 shaded car bays along East front setback"
+  ]
+}

@@ -5,6 +5,27 @@ Every change — by a person or an AI agent — MUST append an entry under the a
 
 ---
 
+## [2.2.0] — Arabic & Bilingual RTL CAD, Custom `design-rules.md` Layer & Manual Schematic/Sketch Intake
+### Why (Community-Requested Feature Release)
+Inspired directly by architect community feedback, `v2.2.0` adds the three capabilities real architectural offices need most when integrating AI into daily design production: (1) full **Arabic & Bilingual** drawings and docs, (2) a plug-in **`design-rules.md`** layer for encoding office-specific design rules without editing core code, and (3) **Manual Schematic / Hand-Sketch Intake (Stage 1.5)** so architects can lead with their own hand sketch or rough `.dxf` concept instead of letting the AI guess from scratch.
+
+### 1. Full Arabic & Bilingual CAD Support (`en` | `ar` | `bilingual`)
+- **Localization Dictionary (`extensions/i18n/ar.json` + `extensions/i18n/README.md`):** 70+ Arabic architectural room translations plus localized sheet titles, schedule headers, and title-block metadata.
+- **Native AutoCAD RTL TrueType `MText` (`cad_helpers.ps1`, `Render-ArchPlan.ps1`):** Added `ARCH_AR` and `ARCH_AR_BOLD` TrueType `Arial` (`ARABIC_CHARSET = 178`) text styles, auto-switching in `Add-Label` whenever Arabic Unicode (`[\u0600-\u06FF]`) is detected, plus `-Language en|ar|bilingual` CLI override and `project.language` / room `name_ar` support.
+- **Full Arabic Documentation (`README.ar.md`):** Complete native Arabic overview, quick start, workflow guide, and extension map linked directly from `README.md`.
+
+### 2. Custom Architect `design-rules.md` Layer + Blocking `CHK27` Gate 0 Enforcement
+- **Studio-Wide & Project-Local Rules (`extensions/design-rules.md`, `extensions/design-rules.template.md`):** Bilingual Markdown guide + optional fenced JSON block (with ready presets for Saudi Luxury Villas and Commercial Offices; disabled by default in the starter file for zero false positives).
+- **Deterministic Gate 0 Validator (`extensions/validators/CHK27_custom_design_rules.ps1`):** Auto-enforces `min_corridor_width_m`, `min_room_widths_m`, `min_room_areas_m2`, `max_room_aspect_ratio`, `forbid_direct_door_between`, and `required_rooms` across priority order: `plan_spec.json:project.design_rules` > `<project>/design-rules.md` > `extensions/design-rules.md`.
+- **Multi-Agent Precedence Contract:** Updated all 4 specialists (`arch-planner`, `sbc-code-auditor`, `wetzone-circulation-specialist`, `clash-qa-auditor`) and `rules/AGENTS.md` to enforce **Legal Deed & Life Safety Code > Project `design-rules.md` > Studio `design-rules.md` > Plugin Defaults**.
+
+### 3. Manual Schematic Plan & Hand-Sketch Intake (Stage 1.5)
+- **Stage 1.5 Schema & Guide (`extensions/schematic-intake/README.md`, `schematic_intent.schema.json`, `schematic_intent.example.json`):** Supports **Path A** (hand-drawn `PNG`/`JPG`/`PDF` visual zone extraction into `schematic_intent.json` with explicit architect confirmation) and **Path B** (rough `.dxf` schematic import), preserving confirmed `locked_zones` unless a legal setback or life-safety rule forces an override.
+- **Zero-Dependency ASCII DXF Schematic Importer (`skills/arch-cad-workflow/scripts/Import-SchematicDxf.ps1`):** Pure PowerShell 5.1/7+ parser that reads `LINE`, `LWPOLYLINE`, `TEXT`, and `MTEXT`, auto-detects `$INSUNITS` (`mm`/`cm`/`m`), snaps geometry to a clean grid, matches Arabic/English room labels to closed zones, and outputs `schematic_intent.json` + `plan_spec.draft.json`.
+- **Examples & Regression Verification:** Added `examples/custom_design_rules.fail.json`, `examples/arabic_bilingual_villa.pass.json`, automated i18n / `CHK27` / `Import-SchematicDxf.ps1` tests in `tests/Run-Tests.ps1`, and verified live AutoCAD RTL Arabic/Bilingual PDF rendering visually.
+
+---
+
 ## [2.1.0] — Live Event Log (`build-events/1`) & Automated Multi-Agent Replay Video Engine
 ### Why
 Engineers and open-source teams needed an authentic, zero-faking way to inspect, audit, and showcase how the 4 specialist agents, Gate 0 mathematical validator (`CHK01–CHK26`), and AutoCAD COM collaborate live on real projects. `v2.1.0` introduces a decoupled **Event Log + Editorial Video Replay** extension so any run can automatically produce a `1920×1080 @ 30fps` showcase film straight from real build data.

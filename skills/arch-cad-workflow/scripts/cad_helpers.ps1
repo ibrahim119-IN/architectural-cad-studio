@@ -143,6 +143,15 @@ function Init-CadStandards {
     try { $tsBold = $Doc.TextStyles.Item("ARCH_BOLD") } catch { $tsBold = $Doc.TextStyles.Add("ARCH_BOLD") }
     $tsBold.SetFont("Arial", $true, $false, 0, 34)
 
+    # Arabic TrueType styles (ARABIC_CHARSET = 178) for native connected RTL MText & PDF output
+    $tsAr = $null
+    try { $tsAr = $Doc.TextStyles.Item("ARCH_AR") } catch { $tsAr = $Doc.TextStyles.Add("ARCH_AR") }
+    try { $tsAr.SetFont("Arial", $false, $false, 178, 34) } catch { $tsAr.SetFont("Arial", $false, $false, 0, 34) }
+
+    $tsArBold = $null
+    try { $tsArBold = $Doc.TextStyles.Item("ARCH_AR_BOLD") } catch { $tsArBold = $Doc.TextStyles.Add("ARCH_AR_BOLD") }
+    try { $tsArBold.SetFont("Arial", $true, $false, 178, 34) } catch { $tsArBold.SetFont("Arial", $true, $false, 0, 34) }
+
     $Doc.ActiveTextStyle = $tsEn
 
     $Doc.SetVariable("DIMTXT", 0.26)
@@ -290,11 +299,139 @@ function Add-Column {
     $null = Add-Rect $MS $x1 $y1 $x2 $y2 "A-COLS"
 }
 
+# ==============================================================================
+# INTERNATIONALIZATION (i18n) — ENGLISH / ARABIC / BILINGUAL CAD SUPPORT (v2.2)
+# ==============================================================================
+$script:ArchLang = "en"
+$script:ArchI18nAr = $null
+
+function Test-HasArabicText {
+    param([string]$Text)
+    if ([string]::IsNullOrWhiteSpace($Text)) { return $false }
+    return ($Text -match '[\u0600-\u06FF]')
+}
+
+function Initialize-ArchI18n {
+    param($Spec, [string]$LanguageOverride = "")
+    $lang = "en"
+    if (-not [string]::IsNullOrWhiteSpace($LanguageOverride)) {
+        $lang = $LanguageOverride.Trim().ToLowerInvariant()
+    } elseif ($null -ne $Spec -and $null -ne $Spec.project -and $null -ne $Spec.project.PSObject.Properties['language'] -and -not [string]::IsNullOrWhiteSpace([string]$Spec.project.language)) {
+        $lang = ([string]$Spec.project.language).Trim().ToLowerInvariant()
+    }
+    if ($lang -notin @("en", "ar", "bilingual")) { $lang = "en" }
+    $script:ArchLang = $lang
+
+    if ($lang -in @("ar", "bilingual") -and $null -eq $script:ArchI18nAr -and $PSScriptRoot) {
+        $dictPath = Join-Path $PSScriptRoot "..\..\..\extensions\i18n\ar.json"
+        if (Test-Path $dictPath) {
+            try { $script:ArchI18nAr = Get-Content -Raw -Encoding UTF8 $dictPath | ConvertFrom-Json } catch {}
+        }
+    }
+    return $script:ArchLang
+}
+
+function Get-ArchText {
+    param([string]$Key, [string]$Fallback)
+    if ($script:ArchLang -eq "en" -or $null -eq $script:ArchI18nAr -or $null -eq $script:ArchI18nAr.ui) {
+        return $Fallback
+    }
+    $arVal = $null
+    if ($null -ne $script:ArchI18nAr.ui.PSObject.Properties[$Key]) {
+        $arVal = [string]$script:ArchI18nAr.ui.$Key
+    }
+    if ([string]::IsNullOrWhiteSpace($arVal)) { return $Fallback }
+    if ($script:ArchLang -eq "ar") { return $arVal }
+    # Stack Arabic above English on separate MText lines to avoid AutoCAD single-line BiDi scrambling
+    return "$arVal\P$Fallback"
+}
+
+function Resolve-ArchRoomArabicName {
+    param($Room)
+    if ($null -eq $Room) { return "" }
+    if ($null -ne $Room.PSObject.Properties['name_ar'] -and -not [string]::IsNullOrWhiteSpace([string]$Room.name_ar)) {
+        return ([string]$Room.name_ar).Trim()
+    }
+    $raw = if ($null -ne $Room.PSObject.Properties['name']) { ([string]$Room.name).Trim() } else { "" }
+    if ([string]::IsNullOrWhiteSpace($raw)) { return "" }
+    if (Test-HasArabicText $raw) { return $raw }
+    if ($null -eq $script:ArchI18nAr -or $null -eq $script:ArchI18nAr.rooms) { return "" }
+
+    $upper = $raw.ToUpperInvariant()
+    # 1. Exact match in dictionary
+    if ($null -ne $script:ArchI18nAr.rooms.PSObject.Properties[$upper]) {
+        return [string]$script:ArchI18nAr.rooms.$upper
+    }
+    # 2. Trailing number pattern e.g. "SHOP 01", "BEDROOM 2", "OFFICE 3"
+    if ($upper -match '^(.+?)\s+(\d+[A-Z]?)$') {
+        $base = $Matches[1].Trim()
+        $num  = $Matches[2].Trim()
+        if ($null -ne $script:ArchI18nAr.rooms.PSObject.Properties[$base]) {
+            return ("{0} {1}" -f [string]$script:ArchI18nAr.rooms.$base, $num)
+        }
+    }
+    # 3. Longest keyword match
+    $bestKey = ""; $bestVal = ""
+    foreach ($prop in $script:ArchI18nAr.rooms.PSObject.Properties) {
+        $k = [string]$prop.Name
+        if ($upper -match [regex]::Escape($k) -and $k.Length -gt $bestKey.Length) {
+            $bestKey = $k; $bestVal = [string]$prop.Value
+        }
+    }
+    return $bestVal
+}
+
+function Format-ArchRoomDisplayName {
+    param($Room)
+    $enName = if ($null -ne $Room -and $null -ne $Room.PSObject.Properties['name']) { ([string]$Room.name).Trim() } else { "" }
+    if ($script:ArchLang -eq "en") { return $enName }
+    $arName = Resolve-ArchRoomArabicName -Room $Room
+    if ([string]::IsNullOrWhiteSpace($arName)) { return $enName }
+    if ($script:ArchLang -eq "ar" -or $arName -eq $enName) { return $arName }
+    return "$arName\P$enName"
+}
+
+function Format-ArchAreaLine {
+    param([double]$Area, [double]$Ffl)
+    $fflFmt = if ($Ffl -ge 0.0) { ("+{0:N2}" -f $Ffl) } else { ("{0:N2}" -f $Ffl) }
+    if ($script:ArchLang -eq "ar") {
+        return ("{0:N1} م²\P{1}" -f $Area, $fflFmt)
+    }
+    # Use clean LTR engineering units in 'en' and 'bilingual' to guarantee zero AutoCAD BiDi number scrambling
+    return ("{0:N1} m2 | {1}" -f $Area, $fflFmt)
+}
+
 function Add-Label {
     param($MS, [double]$x, [double]$y, [string]$Text, [double]$Height = 0.35, [double]$Width = 4.0, [string]$Layer = "A-ANNO-TEXT", [string]$Style = "ARCH_EN", [int]$Attach = 5, [double]$RotDeg = 0.0)
+    # Split 2-line stacked bilingual labels (Arabic\PEnglish) into separate RTL + LTR MText objects
+    # so AutoCAD's ARABIC_CHARSET paragraph direction NEVER reverses Latin punctuation/numbers on line 2!
+    if ($RotDeg -eq 0.0 -and $Text -match '\\P') {
+        $segs = @($Text -split '\\P')
+        if ($segs.Count -eq 2) {
+            $hasAr0 = Test-HasArabicText $segs[0]
+            $hasAr1 = Test-HasArabicText $segs[1]
+            if ($hasAr0 -xor $hasAr1) {
+                $gap = $Height * 1.48
+                $yTop = $y; $yBot = $y
+                if ($Attach -in @(1, 2, 3))     { $yTop = $y;                  $yBot = $y - $gap }
+                elseif ($Attach -in @(7, 8, 9)) { $yTop = $y + $gap;           $yBot = $y }
+                else                            { $yTop = $y + ($gap * 0.5);   $yBot = $y - ($gap * 0.5) }
+                $null = Add-Label $MS $x $yTop $segs[0] $Height $Width $Layer $Style $Attach 0.0
+                return (Add-Label $MS $x $yBot $segs[1] $Height $Width $Layer $Style $Attach 0.0)
+            }
+        }
+    }
+
     [double[]]$pt = @($x, $y, 0.0)
+    $useStyle = $Style
+    if (Test-HasArabicText $Text) {
+        if ($Style -eq "ARCH_BOLD") { $useStyle = "ARCH_AR_BOLD" }
+        elseif ($Style -eq "ARCH_EN") { $useStyle = "ARCH_AR" }
+    }
     $mt = $MS.AddMText($pt, $Width, $Text)
-    $mt.Layer = $Layer; $mt.StyleName = $Style; $mt.Height = $Height
+    $mt.Layer = $Layer
+    try { $mt.StyleName = $useStyle } catch { $mt.StyleName = $Style }
+    $mt.Height = $Height
     $mt.AttachmentPoint = $Attach; $mt.InsertionPoint = $pt
     if ($RotDeg -ne 0.0) { $mt.Rotation = $RotDeg * [Math]::PI / 180.0 }
     return $mt
@@ -640,7 +777,10 @@ function Add-RuledScheduleTable {
     }
     $x2 = $x1 + $TotalWidth
     $nRows = @($Rows).Count
-    $yTitleBot = $yTop - $TitleH
+    $isMultiTitle = ($Title -match '\\P')
+    $effTitleH = if ($isMultiTitle) { [Math]::Max($TitleH, $TextH * 5.6) } else { $TitleH }
+    $titleTxtH = if ($isMultiTitle) { $TextH * 0.96 } else { $TextH * 1.25 }
+    $yTitleBot = $yTop - $effTitleH
     $yHeadBot  = $yTitleBot - $HeaderH
     $yBot      = $yHeadBot - ($nRows * $RowH)
 
@@ -648,7 +788,7 @@ function Add-RuledScheduleTable {
     Add-HatchRect $MS $x1 $yTitleBot $x2 $yTop "SOLID" 1.0 0.0 "A-WALL-PATT" | Out-Null
     Add-Rect $MS $x1 $yBot $x2 $yTop "A-TITLE" 0.04 | Out-Null
     Add-Line $MS $x1 $yTitleBot $x2 $yTitleBot "A-TITLE" | Out-Null
-    Add-Label $MS (($x1 + $x2) * 0.5) (($yTop + $yTitleBot) * 0.5) $Title ($TextH * 1.25) ($TotalWidth - 0.4) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+    Add-Label $MS (($x1 + $x2) * 0.5) (($yTop + $yTitleBot) * 0.5) $Title $titleTxtH ($TotalWidth - 0.4) "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
 
     # Column header band
     Add-HatchRect $MS $x1 $yHeadBot $x2 $yTitleBot "SOLID" 1.0 0.0 "A-GRAPH-GRY" | Out-Null
@@ -721,33 +861,54 @@ function Add-SheetFrameAndTitleBlock {
     $thMed = [Math]::Min(0.30, $BannerH * 0.105)
     $thSml = [Math]::Min(0.20, $BannerH * 0.072)
 
-    # Dynamically fit ProjectTitle & SheetTitle on ONE clean line so they NEVER wrap over Subtitle / IssuedText!
+    # Dynamically fit ProjectTitle & SheetTitle (handles single-line AND stacked \P bilingual titles cleanly!)
     $col1W = [Math]::Max(3.0, ($c1 - $x1) - 1.0)
     $col2W = [Math]::Max(3.0, ($c2 - $c1) - 0.8)
     $col3W = [Math]::Max(2.0, ($c3 - $c2) - 0.4)
     $col4W = [Math]::Max(1.6, ($x2 - $c3) - 0.4)
 
-    $ptEst = [Math]::Max(1, $ProjectTitle.Length) * ($thBig * 0.60)
-    $ptH   = if ($ptEst -gt $col1W) { [Math]::Max(0.18, $thBig * ($col1W / $ptEst)) } else { $thBig }
+    $ptMaxLen = 1
+    foreach ($seg in ($ProjectTitle -split '\\P')) { if ($seg.Length -gt $ptMaxLen) { $ptMaxLen = $seg.Length } }
+    $ptBase = if ($ProjectTitle -match '\\P') { $thBig * 0.72 } else { $thBig }
+    $ptEst  = $ptMaxLen * ($ptBase * 0.60)
+    $ptH    = if ($ptEst -gt $col1W) { [Math]::Max(0.16, $ptBase * ($col1W / $ptEst)) } else { $ptBase }
+
     $subEst = [Math]::Max(1, $Subtitle.Length) * ($thSml * 0.56)
     $subH   = if ($subEst -gt $col1W) { [Math]::Max(0.13, $thSml * ($col1W / $subEst)) } else { $thSml }
 
-    $stBase = $thBig * 0.86
-    $stEst  = [Math]::Max(1, $SheetTitle.Length) * ($stBase * 0.60)
-    $stH    = if ($stEst -gt $col2W) { [Math]::Max(0.17, $stBase * ($col2W / $stEst)) } else { $stBase }
+    $stMaxLen = 1
+    foreach ($seg in ($SheetTitle -split '\\P')) { if ($seg.Length -gt $stMaxLen) { $stMaxLen = $seg.Length } }
+    $stBase = if ($SheetTitle -match '\\P') { $thBig * 0.64 } else { $thBig * 0.86 }
+    $stEst  = $stMaxLen * ($stBase * 0.60)
+    $stH    = if ($stEst -gt $col2W) { [Math]::Max(0.16, $stBase * ($col2W / $stEst)) } else { $stBase }
 
-    $yRowTop = $y1 + $BannerH * 0.68
-    $yRowBot = $y1 + $BannerH * 0.28
+    $yRowTop = $y1 + $BannerH * 0.69
+    $yRowBot = $y1 + $BannerH * 0.25
+
+    $issuedDisplay = if ($IssuedText -eq "ISSUED FOR CLIENT REVIEW") {
+        if ($script:ArchLang -eq "ar" -and $null -ne $script:ArchI18nAr -and $null -ne $script:ArchI18nAr.ui.issued_for_review) { [string]$script:ArchI18nAr.ui.issued_for_review }
+        elseif ($script:ArchLang -eq "bilingual" -and $null -ne $script:ArchI18nAr -and $null -ne $script:ArchI18nAr.ui.issued_for_review) { ("{0}\P{1}" -f $script:ArchI18nAr.ui.issued_for_review, $IssuedText) }
+        else { $IssuedText }
+    } else { $IssuedText }
+    $issH = if ($issuedDisplay -match '\\P') { $thSml * 0.82 } else { $thSml }
 
     Add-Label $MS ($x1 + 0.5) $yRowTop $ProjectTitle $ptH $col1W "A-ANNO-TEXT" "ARCH_BOLD" 4 | Out-Null
     if (-not [string]::IsNullOrWhiteSpace($Subtitle)) {
         Add-Label $MS ($x1 + 0.5) $yRowBot $Subtitle $subH $col1W "A-AREA-IDEN" "ARCH_EN" 4 | Out-Null
     }
     Add-Label $MS (($c1 + $c2) * 0.5) $yRowTop $SheetTitle $stH $col2W "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
-    Add-Label $MS (($c1 + $c2) * 0.5) $yRowBot $IssuedText $thSml $col2W "A-TITLE-SUB" "ARCH_EN" 5 | Out-Null
+    Add-Label $MS (($c1 + $c2) * 0.5) $yRowBot $issuedDisplay $issH $col2W "A-TITLE-SUB" "ARCH_EN" 5 | Out-Null
 
-    Add-Label $MS (($c2 + $c3) * 0.5) $yRowTop "SCALE: $ScaleText" $thSml $col3W "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
-    Add-Label $MS (($c2 + $c3) * 0.5) $yRowBot "DATE: $DateText"   $thSml $col3W "A-TITLE-SUB" "ARCH_EN" 5 | Out-Null
+    # Separate Arabic label & numeric value across lines so AutoCAD never BiDi-scrambles scales or dates
+    if ($script:ArchLang -in @("ar", "bilingual") -and $null -ne $script:ArchI18nAr -and $null -ne $script:ArchI18nAr.ui) {
+        $scAr = if ($null -ne $script:ArchI18nAr.ui.scale) { [string]$script:ArchI18nAr.ui.scale } else { "المقياس" }
+        $dtAr = if ($null -ne $script:ArchI18nAr.ui.date)  { [string]$script:ArchI18nAr.ui.date }  else { "التاريخ" }
+        Add-Label $MS (($c2 + $c3) * 0.5) $yRowTop ("{0}\P{1}" -f $scAr, $ScaleText) ($thSml * 0.92) $col3W "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+        Add-Label $MS (($c2 + $c3) * 0.5) $yRowBot ("{0}\P{1}" -f $dtAr, $DateText)  ($thSml * 0.92) $col3W "A-TITLE-SUB" "ARCH_EN" 5 | Out-Null
+    } else {
+        Add-Label $MS (($c2 + $c3) * 0.5) $yRowTop ("SCALE: {0}" -f $ScaleText) $thSml $col3W "A-ANNO-TEXT" "ARCH_BOLD" 5 | Out-Null
+        Add-Label $MS (($c2 + $c3) * 0.5) $yRowBot ("DATE: {0}" -f $DateText)   $thSml $col3W "A-TITLE-SUB" "ARCH_EN" 5 | Out-Null
+    }
 
     $snH = [Math]::Min($thBig * 1.05, $col4W / 3.9)
     Add-Label $MS (($c3 + $x2) * 0.5) $yMid $SheetNo $snH $col4W "A-TAG" "ARCH_BOLD" 5 | Out-Null
@@ -1403,8 +1564,9 @@ function Find-ClearRoomLabelPos {
         if ($null -ne $sr) { $null = $swings.Add($sr) }
     }
 
+    $effEstH = if ($script:ArchLang -eq "bilingual") { [Math]::Max($EstH, 1.45) } else { $EstH }
     $hw = [Math]::Min($rw * 0.38, $EstW * 0.5)
-    $hh = [Math]::Min($rh * 0.35, $EstH * 0.5)
+    $hh = [Math]::Min($rh * 0.35, $effEstH * 0.5)
     $bestX = $mx; $bestY = $my; $bestScore = [double]::PositiveInfinity
     $idx = 0
     foreach ($cd in $cands) {
@@ -1429,7 +1591,8 @@ function Find-ClearRoomLabelPos {
         if ($null -ne $Floor.PSObject.Properties['ada_circles'] -and $null -ne $Floor.ada_circles) {
             foreach ($ac in @($Floor.ada_circles)) {
                 if ($null -eq $ac) { continue }
-                if ([Math]::Sqrt([Math]::Pow($cx - [double]$ac.cx, 2) + [Math]::Pow($cy - [double]$ac.cy, 2)) -lt 0.78) { $pen += 5.0 }
+                $acR = if ($null -ne $ac.PSObject.Properties['radius_m']) { [double]$ac.radius_m } else { 0.75 }
+                if ($bx1 -lt ([double]$ac.cx + $acR + 0.22) -and $bx2 -gt ([double]$ac.cx - $acR - 0.22) -and $by1 -lt ([double]$ac.cy + $acR + 0.22) -and $by2 -gt ([double]$ac.cy - $acR - 0.22)) { $pen += 8.5 }
             }
         }
         foreach ($sr in $swings) {

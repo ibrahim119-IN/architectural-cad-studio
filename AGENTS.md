@@ -3,7 +3,9 @@
 Whenever a user asks to design, draft, audit, revise, or package an architectural floor plan, elevation, section, permit submission, or CAD drawing (commercial, residential, office, warehouse, industrial, or mixed-use):
 
 1. **Follow the 7-Stage Pipeline (`arch-cad-workflow`):**
-   - Load the `arch-cad-workflow` skill and inspect `extensions/codes/` + `extensions/templates/` for any matching regional code or building typology before drafting.
+   - Load the `arch-cad-workflow` skill and inspect `extensions/codes/`, `extensions/templates/`, `extensions/design-rules.md`, and any project-local `design-rules.md` before drafting (Legal Deed & Life Safety Code > Project `design-rules.md` > Studio `design-rules.md` > Defaults).
+   - If the architect provides a hand sketch (`PNG`/`JPG`/`PDF`) or rough `.dxf` schematic, run **Stage 1.5** (`schematic_intent.json` / `Import-SchematicDxf.ps1`) and preserve confirmed `locked_zones`.
+   - Support English (`en`), Arabic (`ar`), and `bilingual` drawings (`extensions/i18n/ar.json` + RTL TrueType `MText`).
    - Run the 4 specialists in `agents/` during Stage 2: in parallel if your platform has subagents, otherwise as 4 sequential passes.
    - Keep movable furniture frozen until the user approves the Pure Architectural Package.
 

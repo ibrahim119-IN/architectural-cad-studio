@@ -319,6 +319,91 @@ try {
     } else {
         Fail ("Validate-ArchPlan -EventLogPath failed (exit $($rEv.Code))")
     }
+
+    # --------------------------------------------------------------------------
+    Write-Output "8) v2.2.0 Arabic i18n, design-rules.md file loading & DXF schematic intake"
+    $arSpec = [IO.File]::ReadAllText((Join-Path $root "examples/arabic_bilingual_villa.pass.json"), [Text.Encoding]::UTF8) | ConvertFrom-Json
+    $langBi = Initialize-ArchI18n -Spec $arSpec -LanguageOverride "bilingual"
+    $dispMajlis = Format-ArchRoomDisplayName -Room $arSpec.floors[0].rooms[0]
+    $dispShop01 = Format-ArchRoomDisplayName -Room ([PSCustomObject]@{ name = "SHOP 01" })
+    $areaBi     = Format-ArchAreaLine -Area 42.56 -Ffl 0.30
+    $uiScale    = Get-ArchText -Key "scale" -Fallback "SCALE"
+    if ($langBi -eq "bilingual" -and $dispMajlis -match 'MEN MAJLIS' -and $dispMajlis -match '[\u0600-\u06FF]' -and $dispShop01 -match '01' -and $dispShop01 -match '[\u0600-\u06FF]' -and $areaBi -match '42\.6' -and $uiScale -match '[\u0600-\u06FF]') {
+        Pass "Arabic & bilingual i18n helpers resolve room names, numbered rooms, area lines, and UI keys"
+    } else {
+        Fail ("Arabic i18n helpers returned unexpected output (lang=$langBi, majlis=$dispMajlis, shop=$dispShop01, ui=$uiScale)")
+    }
+    $langAr = Initialize-ArchI18n -Spec $arSpec -LanguageOverride "ar"
+    $dispArOnly = Format-ArchRoomDisplayName -Room $arSpec.floors[0].rooms[0]
+    if ($langAr -eq "ar" -and $dispArOnly -match '[\u0600-\u06FF]' -and $dispArOnly -notmatch 'MEN MAJLIS') {
+        Pass "Arabic-only mode ('ar') renders pure Arabic room display names"
+    } else {
+        Fail ("Arabic-only mode failed (got '$dispArOnly')")
+    }
+    $null = Initialize-ArchI18n -Spec $null -LanguageOverride "en"
+
+    # Test project-local design-rules.md markdown extraction via CHK27
+    $drDir = Join-Path $tmp "dr_proj"
+    New-Item -ItemType Directory -Path $drDir | Out-Null
+    Copy-Item -Path (Join-Path $root "examples/two_storey_clean.pass.json") -Destination (Join-Path $drDir "plan_spec.json") -Force
+    $drMd = @"
+# Project Custom Design Rules
+``````json
+{
+  "enabled": true,
+  "forbid_direct_door_between": [ ["SHOP", "OFFICE"] ]
+}
+``````
+"@
+    [IO.File]::WriteAllText((Join-Path $drDir "design-rules.md"), $drMd, [Text.Encoding]::UTF8)
+    $drRepPath = Join-Path $tmp "dr_md.report.json"
+    $rDr = Invoke-Child $validator @("-SpecPath", (Join-Path $drDir "plan_spec.json"), "-ReportPath", $drRepPath)
+    $drIds = @()
+    if (Test-Path $drRepPath) { $drIds = @(([IO.File]::ReadAllText($drRepPath) | ConvertFrom-Json).errors | ForEach-Object { $_.check_id }) }
+    if ($rDr.Code -eq 1 -and $drIds -contains "CHK27_CUSTOM_FORBIDDEN_ADJACENCY") {
+        Pass "CHK27_custom_design_rules loads project-local design-rules.md and blocks forbidden door adjacency"
+    } else {
+        Fail ("Project-local design-rules.md test failed (code=$($rDr.Code), ids=[$($drIds -join ', ')])")
+    }
+
+    # Test Stage 1.5 deterministic ASCII DXF schematic importer (Import-SchematicDxf.ps1)
+    $dxfDir = Join-Path $tmp "dxf_intake"
+    New-Item -ItemType Directory -Path $dxfDir | Out-Null
+    $dxfFile = Join-Path $dxfDir "rough_villa.dxf"
+    $dxfContent = @(
+        "0","SECTION","2","HEADER",
+        "9",'$INSUNITS',"70","4",
+        "0","ENDSEC",
+        "0","SECTION","2","ENTITIES",
+        "0","LWPOLYLINE","8","PLOT_BNDY","70","1",
+        "10","0","20","0","10","12000","20","0","10","12000","20","8000","10","0","20","8000",
+        "0","LWPOLYLINE","8","ROOM_ZONES","70","1",
+        "10","200","20","200","10","6000","20","200","10","6000","20","7800","10","200","20","7800",
+        "0","LWPOLYLINE","8","ROOM_ZONES","70","1",
+        "10","6200","20","200","10","11800","20","200","10","11800","20","7800","10","6200","20","7800",
+        "0","LINE","8","A-WALL","10","6100","20","200","11","6100","21","7800",
+        "0","MTEXT","8","ROOM_TEXT","10","3000","20","4000","1","مجلس الرجال",
+        "0","MTEXT","8","ROOM_TEXT","10","9000","20","4000","1","FAMILY LIVING",
+        "0","ENDSEC","0","EOF"
+    ) -join "`r`n"
+    [IO.File]::WriteAllText($dxfFile, $dxfContent, [Text.Encoding]::UTF8)
+    $dxfOut = Join-Path $dxfDir "out"
+    $dxfImporter = Join-Path $root "skills/arch-cad-workflow/scripts/Import-SchematicDxf.ps1"
+    $rDxf = Invoke-Child $dxfImporter @("-DxfPath", $dxfFile, "-OutDir", $dxfOut, "-Language", "bilingual")
+    $intentFile = Join-Path $dxfOut "schematic_intent.json"
+    $draftFile  = Join-Path $dxfOut "plan_spec.draft.json"
+    if ($rDxf.Code -eq 0 -and (Test-Path $intentFile) -and (Test-Path $draftFile)) {
+        $intentJson = [IO.File]::ReadAllText($intentFile, [Text.Encoding]::UTF8) | ConvertFrom-Json
+        $draftJson  = [IO.File]::ReadAllText($draftFile, [Text.Encoding]::UTF8) | ConvertFrom-Json
+        $hasArabicRoom = (@($intentJson.locked_zones | Where-Object { $_.name -match '[\u0600-\u06FF]' }).Count -ge 1)
+        if ($intentJson.detected_units -eq "mm" -and @($intentJson.locked_zones).Count -eq 2 -and $hasArabicRoom -and @($draftJson.floors[0].walls).Count -ge 1) {
+            Pass "Import-SchematicDxf parses mm DXF with Arabic/English labels into schematic_intent.json + plan_spec.draft.json"
+        } else {
+            Fail ("Import-SchematicDxf output incomplete (units=$($intentJson.detected_units), zones=$(@($intentJson.locked_zones).Count), ar=$hasArabicRoom)")
+        }
+    } else {
+        Fail ("Import-SchematicDxf failed (code=$($rDxf.Code)): $($rDxf.Output -join ' ')")
+    }
 } finally {
     Remove-Item -Path $tmp -Recurse -Force -ErrorAction SilentlyContinue
 }

@@ -10,8 +10,10 @@ Your mission is to engineer the structural grid, floor-to-floor massing, vertica
 
 ## Before You Plan
 1. Read any matching regional code pack in `extensions/codes/` and typology playbook in `extensions/templates/` inside the `arch-cad-studio` plugin.
-2. Consult `skills/arch-cad-workflow/references/checklists.md` and `references/lessons-learned.md`.
-3. Respect the **Coordination Precedence Order**: Legal Deed/Survey > Life Safety/Fire/ADA > Structural/Geometric Integrity > MEP/Wet-Zones/Vehicles > Aesthetics.
+2. Read custom architect rules from `extensions/design-rules.md` (studio-wide) and `<project>/design-rules.md` (project-local) if present.
+3. If the architect supplied a manual sketch or `.dxf` schematic (Stage 1.5), read `<project>/schematic_intent.json` and preserve every `locked_zones` placement unless it violates a Legal Deed setback or Life Safety code rule (flag any required code adjustment explicitly).
+4. Consult `skills/arch-cad-workflow/references/checklists.md` and `references/lessons-learned.md`.
+5. Respect the **Coordination Precedence Order**: Legal Deed/Survey > Life Safety/Fire/ADA > Project `design-rules.md` > Studio `extensions/design-rules.md` > Structural/Geometric Integrity > MEP/Wet-Zones/Vehicles > Plugin Defaults/Aesthetics.
 
 ## Mandatory Engineering Rules
 1. **Structural Grid First (Zero Protrusion):** Every RC/steel column MUST sit `0.000 m` flush inside exterior, demising, or core walls (e.g., `0.20 x 0.60 m` flush columns inside `20 cm` demising walls where needed) with **ZERO** protrusion into doors, windows, vanities, elevator hoistways, stair flights, or corridors.
